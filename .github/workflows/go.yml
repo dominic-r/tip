@@ -34,6 +34,7 @@ jobs:
           base=go1.$minor.99-d5.$(date -u +%Y%m%d)
           n=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$base." --jq length)
           echo "sha=$sha" >> $GITHUB_OUTPUT
+          echo "exp=${GOEXPERIMENT//,/-}" >> $GITHUB_OUTPUT
           echo "version=$base.$((n + 1))" >> $GITHUB_OUTPUT
           echo "tag=$base.$((n + 1))-g${sha:0:9}" >> $GITHUB_OUTPUT
       - uses: ./.github/actions/build
@@ -42,7 +43,7 @@ jobs:
           sha: ${{ steps.rev.outputs.sha }}
           version: ${{ steps.rev.outputs.version }}
           platforms: linux/amd64 linux/arm64 darwin/arm64 darwin/amd64
-          cache-key: go-${{ env.GOEXPERIMENT }}
+          cache-key: go-${{ steps.rev.outputs.exp }}
           cache-path: ~/.cache/go-build
           prepare: |
             echo "$VERSION" > VERSION
