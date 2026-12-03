@@ -1,0 +1,27 @@
+name: mirror-ghe
+description: publish dist/ as a release on a ghe.com repo, which must already have a commit
+
+inputs:
+  host:
+    default: d5c.ghe.com
+  repo:
+    required: true
+  tag:
+    required: true
+  notes:
+    default: ''
+  token:
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: dist
+      env:
+        GH_HOST: ${{ inputs.host }}
+        GH_TOKEN: ${{ inputs.token }}
+        REPO: ${{ inputs.repo }}
+        TAG: ${{ inputs.tag }}
+        NOTES: ${{ inputs.notes }}
+      run: gh release create "$TAG" *.tar.gz SHA256SUMS --repo "$REPO" --title "$TAG" --notes "$NOTES"

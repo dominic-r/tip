@@ -1,0 +1,66 @@
+name: build
+description: fetch a source commit, build it, pack one tarball per platform into dist/
+
+inputs:
+  repo:
+    description: source git url
+    required: true
+  sha:
+    description: commit to build
+    required: true
+  version:
+    description: version stamp, exported to the scripts as VERSION
+    required: true
+  platforms:
+    description: space separated os/arch list
+    required: true
+  prepare:
+    description: script run once in the source tree
+    default: ''
+  pack:
+    description: script run per platform in the source tree, writes the tarball to $OUT
+    required: true
+  cache-key:
+    description: cache key prefix, the commit is appended
+    required: true
+  cache-path:
+    description: paths to cache
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - if: inputs.cache-path != ''
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.cache-path }}
+        key: ${{ inputs.cache-key }}-${{ inputs.sha }}
+        restore-keys: ${{ inputs.cache-key }}-
+    - shell: bash
+      env:
+        REPO: ${{ inputs.repo }}
+        SHA: ${{ inputs.sha }}
+      run: |
+        git init -q src
+        git -C src fetch -q --depth 1 "$REPO" "$SHA"
+        git -C src checkout -q FETCH_HEAD
+    - if: inputs.prepare != ''
+      shell: bash
+      working-directory: src
+      env:
+        VERSION: ${{ inputs.version }}
+        SCRIPT: ${{ inputs.prepare }}
+      run: bash -e -c "$SCRIPT"
+    - shell: bash
+      working-directory: src
+      env:
+        VERSION: ${{ inputs.version }}
+        PLATFORMS: ${{ inputs.platforms }}
+        SCRIPT: ${{ inputs.pack }}
+      run: |
+        mkdir -p "$GITHUB_WORKSPACE/dist"
+        for p in $PLATFORMS; do
+          export PLATFORM_OS=${p%/*} PLATFORM_ARCH=${p#*/}
+          export OUT="$GITHUB_WORKSPACE/dist/$VERSION.$PLATFORM_OS-$PLATFORM_ARCH.tar.gz"
+          bash -e -c "$SCRIPT"
+        done

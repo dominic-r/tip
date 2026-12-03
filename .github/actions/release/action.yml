@@ -1,0 +1,23 @@
+name: release
+description: sum dist/ and publish it as a release of this repo
+
+inputs:
+  tag:
+    required: true
+  notes:
+    default: ''
+  token:
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: dist
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        TAG: ${{ inputs.tag }}
+        NOTES: ${{ inputs.notes }}
+      run: |
+        sha256sum *.tar.gz > SHA256SUMS
+        gh release create "$TAG" *.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes "$NOTES"
