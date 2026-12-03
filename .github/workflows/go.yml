@@ -1,0 +1,80 @@
+name: go
+
+on:
+  schedule:
+    - cron: '30 23 * * *'
+      timezone: America/New_York
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GOEXPERIMENT: runtimesecret,runtimefreegc,mapsplitgroup,newinliner
+  GHE_TOKEN: ${{ secrets.GHE_TOKEN }}
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - id: rev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git ls-remote https://go.googlesource.com/go refs/heads/master | cut -f1)
+          git init -q tmp
+          git -C tmp fetch -q --depth 1 https://go.googlesource.com/go $sha
+          # the compiler rejects a -lang newer than tip's own, so only the patch is faked
+          minor=$(git -C tmp show FETCH_HEAD:src/internal/goversion/goversion.go | sed -n 's/^const Version = //p')
+          base=go1.$minor.99-d5.$(date -u +%Y%m%d)
+          n=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$base." --jq length)
+          echo "sha=$sha" >> $GITHUB_OUTPUT
+          echo "version=$base.$((n + 1))" >> $GITHUB_OUTPUT
+          echo "tag=$base.$((n + 1))-g${sha:0:9}" >> $GITHUB_OUTPUT
+      - uses: ./.github/actions/build
+        with:
+          repo: https://go.googlesource.com/go
+          sha: ${{ steps.rev.outputs.sha }}
+          version: ${{ steps.rev.outputs.version }}
+          platforms: linux/amd64 linux/arm64 darwin/arm64 darwin/amd64
+          cache-key: go-${{ env.GOEXPERIMENT }}
+          cache-path: ~/.cache/go-build
+          prepare: |
+            echo "$VERSION" > VERSION
+            export GOROOT_BOOTSTRAP=$(go env GOROOT)
+            (cd src && ./make.bash)
+            bin/go version
+          pack: |
+            export GOROOT=$PWD PATH=$PWD/bin:$PATH GOTOOLCHAIN=local
+            cross=
+            if [ "$PLATFORM_OS/$PLATFORM_ARCH" != "$(go env GOHOSTOS)/$(go env GOHOSTARCH)" ]; then
+              cross=1
+              (cd src && GOOS=$PLATFORM_OS GOARCH=$PLATFORM_ARCH CGO_ENABLED=0 go install cmd)
+            fi
+            stage=$(mktemp -d)
+            cp -a . $stage/go
+            cd $stage/go
+            rm -rf .git
+            [ -z "$cross" ] || mv bin/${PLATFORM_OS}_${PLATFORM_ARCH}/* bin/
+            rm -rf bin/*_*
+            for d in pkg/tool/*; do
+              [ "${d#pkg/tool/}" = "${PLATFORM_OS}_${PLATFORM_ARCH}" ] || rm -rf $d
+            done
+            tar -czf $OUT -C $stage go
+      - uses: ./.github/actions/release
+        with:
+          tag: ${{ steps.rev.outputs.tag }}
+          notes: go ${{ steps.rev.outputs.sha }}
+          token: ${{ github.token }}
+      - if: env.GHE_TOKEN != ''
+        uses: ./.github/actions/mirror-ghe
+        with:
+          repo: d5/tip
+          tag: ${{ steps.rev.outputs.tag }}
+          notes: go ${{ steps.rev.outputs.sha }}
+          token: ${{ env.GHE_TOKEN }}
