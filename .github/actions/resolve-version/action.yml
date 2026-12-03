@@ -1,0 +1,70 @@
+name: resolve-version
+description: resolve an upstream ref to a commit and print this repo's build id for it
+
+inputs:
+  repo:
+    description: upstream git url
+    required: true
+  ref:
+    description: ref to build, such as refs/heads/master
+    default: ''
+  tags:
+    description: regex, build the newest upstream tag that matches instead of ref
+    default: ''
+  stamp:
+    description: script run in the upstream tree that prints the base id, given SHA, DATE and TAG
+    required: true
+  counter:
+    description: append a same-day build number to the id
+    default: 'true'
+  token:
+    required: true
+
+outputs:
+  sha:
+    value: ${{ steps.r.outputs.sha }}
+  version:
+    description: the build id
+    value: ${{ steps.r.outputs.version }}
+  tag:
+    description: release tag, the build id and the upstream commit
+    value: ${{ steps.r.outputs.tag }}
+
+runs:
+  using: composite
+  steps:
+    - id: r
+      shell: bash
+      env:
+        REPO: ${{ inputs.repo }}
+        REF: ${{ inputs.ref }}
+        TAGS: ${{ inputs.tags }}
+        STAMP: ${{ inputs.stamp }}
+        COUNTER: ${{ inputs.counter }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        # the token only goes to github.com, never to another upstream
+        auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+        git() { command git -c "http.https://github.com/.extraheader=$auth" "$@"; }
+        tag=
+        if [ -n "$TAGS" ]; then
+          tag=$(git ls-remote --tags --refs "$REPO" | sed 's#.*refs/tags/##' | grep -E "$TAGS" | sort -V | tail -1)
+          [ -n "$tag" ]
+          REF=refs/tags/$tag
+        fi
+        sha=$(git ls-remote "$REPO" "$REF" "$REF^{}" | tail -1 | cut -f1)
+        [ -n "$sha" ]
+        up=$RUNNER_TEMP/upstream
+        git init -q "$up"
+        git -C "$up" fetch -q --depth 1 "$REPO" "$sha"
+        git -C "$up" checkout -q FETCH_HEAD
+        date=$(date -u +%Y%m%d)
+        base=$(cd "$up" && SHA=$sha DATE=$date TAG=$tag bash -e -c "$STAMP")
+        version=$base
+        if [ "$COUNTER" = true ]; then
+          n=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$base." --jq length)
+          version=$base.$((n + 1))
+        fi
+        echo "sha=$sha" >> "$GITHUB_OUTPUT"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "tag=$version-g${sha:0:9}" >> "$GITHUB_OUTPUT"

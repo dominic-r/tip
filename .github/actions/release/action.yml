@@ -1,5 +1,5 @@
 name: release
-description: sum dist/ and publish it as a release of this repo
+description: sum dist/ and publish it as a release of this repo, unless the tag is already released
 
 inputs:
   tag:
@@ -19,5 +19,6 @@ runs:
         TAG: ${{ inputs.tag }}
         NOTES: ${{ inputs.notes }}
       run: |
+        if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then exit 0; fi
         sha256sum *.tar.gz > SHA256SUMS
         gh release create "$TAG" *.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes "$NOTES"
