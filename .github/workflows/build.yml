@@ -1,0 +1,86 @@
+name: build
+
+on:
+  schedule:
+    - cron: '30 23 * * *'
+      timezone: America/New_York
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GOEXPERIMENT: runtimesecret,runtimefreegc,mapsplitgroup,newinliner
+
+jobs:
+  rev:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.r.outputs.sha }}
+      date: ${{ steps.r.outputs.date }}
+      version: ${{ steps.r.outputs.version }}
+    steps:
+      - id: r
+        run: |
+          sha=$(git ls-remote https://go.googlesource.com/go refs/heads/master | cut -f1)
+          date=$(date -u +%Y%m%d)
+          git init -q go
+          git -C go fetch -q --depth 1 https://go.googlesource.com/go $sha
+          # the compiler rejects a -lang newer than tip's own, so 1.99.9 can't build
+          minor=$(git -C go show FETCH_HEAD:src/internal/goversion/goversion.go | sed -n 's/^const Version = //p')
+          echo "sha=$sha" >> $GITHUB_OUTPUT
+          echo "date=$date" >> $GITHUB_OUTPUT
+          echo "version=go1.$minor.0-d5.$date" >> $GITHUB_OUTPUT
+
+  build:
+    needs: rev
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, target: linux-amd64}
+          - {os: ubuntu-24.04-arm, target: linux-arm64}
+          - {os: macos-latest, target: darwin-arm64}
+          - {os: macos-15-intel, target: darwin-amd64}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: fetch
+        run: |
+          git init go
+          git -C go fetch --depth 1 https://go.googlesource.com/go ${{ needs.rev.outputs.sha }}
+          git -C go checkout FETCH_HEAD
+      - name: build
+        run: |
+          echo "${{ needs.rev.outputs.version }}" > go/VERSION
+          export GOROOT_BOOTSTRAP=$(go env GOROOT)
+          cd go/src && ./make.bash
+          ../bin/go version
+          ../bin/go env GOEXPERIMENT
+      - name: pack
+        run: |
+          rm -rf go/.git
+          tar -czf ${{ needs.rev.outputs.version }}.${{ matrix.target }}.tar.gz go
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: '*.tar.gz'
+
+  release:
+    needs: [rev, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum *.tar.gz > SHA256SUMS
+          sha=${{ needs.rev.outputs.sha }}
+          tag=${{ needs.rev.outputs.version }}-g${sha:0:9}
+          gh release create $tag *.tar.gz SHA256SUMS --repo $GITHUB_REPOSITORY --title $tag --notes "go $sha"
