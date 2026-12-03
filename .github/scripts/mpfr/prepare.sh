@@ -6,23 +6,34 @@ v=${VERSION#mpfr-}
 mpfr=${v%%-d5.*}
 mirror=https://ftp.gnu.org/gnu
 
-# fetch NAME URL MIRROR_URL: the upstream copy must be a real tarball and, when the GNU mirror has it, identical
+cu() { curl -fsSL --connect-timeout 20 --retry 2 "$@"; }
+
+# fetch NAME URL MIRROR_URL: the upstream copy must be a real tarball and, when the GNU mirror has it, identical.
+# gmplib.org is sometimes unreachable from a runner, so the GNU mirror then stands in for it.
 fetch() {
-  curl -fsSL --retry 3 -o "$1" "$2"
-  tar -tf "$1" > /dev/null
-  if curl -fsSL --retry 3 -o "$1.mirror" "$3" 2> /dev/null; then
+  local have_up= have_mirror=
+  cu -o "$1" "$2" 2> /dev/null && have_up=1 || true
+  cu -o "$1.mirror" "$3" 2> /dev/null && have_mirror=1 || true
+  if [ -n "$have_up" ] && [ -n "$have_mirror" ]; then
     [ "$(sha256sum < "$1")" = "$(sha256sum < "$1.mirror")" ] || { echo "$1 differs from the GNU mirror" >&2; exit 1; }
-  else
-    echo "no GNU mirror copy of $1, using upstream only"
+  elif [ -n "$have_mirror" ]; then
+    echo "upstream unreachable, using the GNU mirror copy of $1"
+    mv "$1.mirror" "$1"
+  elif [ -z "$have_up" ]; then
+    echo "cannot fetch $1 from upstream or the GNU mirror" >&2
+    exit 1
   fi
+  tar -tf "$1" > /dev/null
   rm -f "$1.mirror"
 }
 
 # the release page must list the version, so a changed URL scheme fails here and is not guessed around
-curl -fsSL --retry 3 https://www.mpfr.org/mpfr-current/ | grep -q "mpfr-$mpfr.tar.xz"
+cu https://www.mpfr.org/mpfr-current/ | grep -q "mpfr-$mpfr.tar.xz"
 fetch mpfr.tar.xz "https://www.mpfr.org/mpfr-$mpfr/mpfr-$mpfr.tar.xz" "$mirror/mpfr/mpfr-$mpfr.tar.xz"
 
-gmp=$(curl -fsSL --retry 3 https://gmplib.org/download/gmp/ | grep -oE 'gmp-[0-9]+\.[0-9]+\.[0-9]+\.tar\.xz' | sort -uV | tail -1)
+list() { grep -oE 'gmp-[0-9]+\.[0-9]+\.[0-9]+\.tar\.xz' | sort -uV | tail -1; }
+gmp=$(cu https://gmplib.org/download/gmp/ 2> /dev/null | list || true)
+[ -n "$gmp" ] || gmp=$(cu "$mirror/gmp/" | list)
 [ -n "$gmp" ]
 fetch gmp.tar.xz "https://gmplib.org/download/gmp/$gmp" "$mirror/gmp/$gmp"
 
