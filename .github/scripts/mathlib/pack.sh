@@ -10,13 +10,15 @@ if [ "$want" != "$pin" ]; then
   exit 1
 fi
 
-# our own Lean, the newest release of the pinned version
-tag=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName' |
-  grep "^lean-$pin-d5\." | sort -V | tail -1)
-[ -n "$tag" ] || { echo "no lean-$pin release yet: run the lean workflow first" >&2; exit 1; }
+# our own Lean, the release the version job found as $LEAN_TAG; no token, the release is public
+tag=$LEAN_TAG
+[ -n "$tag" ] || { echo "LEAN_TAG is empty: the version job finds it" >&2; exit 1; }
+asset=${tag%-g*}.$PLATFORM_OS-$PLATFORM_ARCH.tar.gz
 tc=$RUNNER_TEMP/toolchain
 rm -rf "$tc" && mkdir -p "$tc/dl"
-gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$tc/dl" --pattern SHA256SUMS --pattern "*.$PLATFORM_OS-$PLATFORM_ARCH.tar.gz"
+for f in SHA256SUMS "$asset"; do
+  curl -fsSL --retry 4 --retry-all-errors -o "$tc/dl/$f" "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$f"
+done
 (cd "$tc/dl" && sha256sum -c --ignore-missing SHA256SUMS)
 tar -C "$tc" -xzf "$tc"/dl/*.tar.gz
 export PATH=$(echo "$tc"/lean-*/bin):$PATH

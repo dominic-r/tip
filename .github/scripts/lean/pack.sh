@@ -14,10 +14,12 @@ esac
 tag=v${VERSION#lean-v}
 tag=${tag%%-d5.*}
 asset=lean-${tag#v}-$up.tar.zst
-want=$(gh api "repos/leanprover/lean4/releases/tags/$tag" --jq ".assets[] | select(.name == \"$asset\") | .digest")
-[ -n "$want" ] || { echo "$asset has no digest on release $tag" >&2; exit 1; }
+# no token: the build job has none, and these are public
+cu() { curl -fsSL --retry 4 --retry-all-errors "$@"; }
+want=$(cu "https://api.github.com/repos/leanprover/lean4/releases/tags/$tag" | jq -r --arg a "$asset" '.assets[] | select(.name == $a) | .digest')
+[ -n "$want" ] && [ "$want" != null ] || { echo "$asset has no digest on release $tag" >&2; exit 1; }
 tmp=$(mktemp -d)
-gh release download "$tag" --repo leanprover/lean4 --pattern "$asset" --dir "$tmp"
+cu -o "$tmp/$asset" "https://github.com/leanprover/lean4/releases/download/$tag/$asset"
 got=sha256:$(sha256sum "$tmp/$asset" | cut -d' ' -f1)
 [ "$got" = "$want" ] || { echo "$asset is $got, GitHub recorded $want" >&2; exit 1; }
 zstd -dc "$tmp/$asset" | gzip -6 > "$OUT"
