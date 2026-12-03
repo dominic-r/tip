@@ -23,7 +23,7 @@ runs:
           echo released=true >> "$GITHUB_OUTPUT"
           exit 0
         fi
-        sha256sum *.tar.gz > SHA256SUMS
+        sha256sum -- *.tar.gz > SHA256SUMS
         echo released=false >> "$GITHUB_OUTPUT"
     # consumers check each archive was built by this workflow on main: gh attestation verify --signer-workflow
     - if: steps.sum.outputs.released == 'false'
@@ -38,4 +38,4 @@ runs:
         TAG: ${{ inputs.tag }}
         NOTES: ${{ inputs.notes }}
       # the tag names the commit this workflow ran from, the one its attestations name
-      run: gh release create "$TAG" *.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes "$NOTES"
+      run: gh release create --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes "$NOTES" -- "$TAG" *.tar.gz SHA256SUMS

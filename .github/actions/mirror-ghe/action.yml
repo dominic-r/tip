@@ -24,4 +24,4 @@ runs:
         REPO: ${{ inputs.repo }}
         TAG: ${{ inputs.tag }}
         NOTES: ${{ inputs.notes }}
-      run: gh release create "$TAG" *.tar.gz SHA256SUMS --repo "$REPO" --title "$TAG" --notes "$NOTES"
+      run: gh release create --repo "$REPO" --title "$TAG" --notes "$NOTES" -- "$TAG" *.tar.gz SHA256SUMS
