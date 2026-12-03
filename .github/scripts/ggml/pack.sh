@@ -14,7 +14,6 @@ if [ "$PLATFORM_OS" = darwin ]; then
     args+=(-DCMAKE_OSX_ARCHITECTURES=x86_64 -DGGML_METAL=OFF)
   fi
 fi
-[ "${CUDA:-}" = 1 ] && args+=(-DGGML_CUDA=ON "-DCMAKE_CUDA_ARCHITECTURES=75;80;86;89;90")
 export CCACHE_DIR=$HOME/.ccache CCACHE_MAXSIZE=2G
 cmake -S . -B "build-$PLATFORM_OS-$PLATFORM_ARCH" "${args[@]}"
 cmake --build "build-$PLATFORM_OS-$PLATFORM_ARCH" --parallel

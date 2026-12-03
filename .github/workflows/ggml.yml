@@ -4,11 +4,6 @@ on:
   schedule:
     - cron: '30 8 * * *'
   workflow_dispatch:
-    inputs:
-      cuda:
-        description: also build cuda
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -28,7 +23,7 @@ jobs:
           repo: https://github.com/ggml-org/llama.cpp
           tags: '^b[0-9]+$'
           token: ${{ github.token }}
-          stamp: echo $TAG+d5.$DATE
+          stamp: echo $TAG-d5.$DATE
 
   build:
     needs: version
@@ -59,33 +54,8 @@ jobs:
           name: ${{ strategy.job-index }}
           path: dist/*.tar.gz
 
-  cuda:
-    needs: version
-    if: inputs.cuda
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    container: nvidia/cuda:12.6.3-devel-ubuntu22.04
-    steps:
-      - run: apt-get update && apt-get install -y git curl ccache && curl -fsSL https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-linux-x86_64.tar.gz | tar -xz --strip-components=1 -C /usr/local
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/build
-        env:
-          CUDA: '1'
-        with:
-          repo: https://github.com/ggml-org/llama.cpp
-          sha: ${{ needs.version.outputs.sha }}
-          version: ${{ needs.version.outputs.version }}-cuda
-          platforms: linux/amd64
-          pack: bash "$GITHUB_WORKSPACE/.github/scripts/ggml/pack.sh"
-          cache-key: ggml-cuda
-          cache-path: ~/.ccache
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: cuda
-          path: dist/*.tar.gz
-
   release:
-    needs: [version, build, cuda]
+    needs: [version, build]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     env:
