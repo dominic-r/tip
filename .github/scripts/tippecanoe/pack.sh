@@ -7,7 +7,7 @@ stage=$(mktemp -d)
 if [ "$PLATFORM_OS" = darwin ] && [ "$PLATFORM_ARCH" = amd64 ]; then
   export CFLAGS="-arch x86_64" CXXFLAGS="-arch x86_64" LDFLAGS="-arch x86_64"
 fi
-make clean
+git clean -fdxq # make clean misses clipper2 objects, which would carry the other arch
 make -j"$(getconf _NPROCESSORS_ONLN)" PREFIX="$stage/$n" install
 cp LICENSE.md "$stage/$n/"
 tar -C "$stage" -czf "$OUT" "$n"
