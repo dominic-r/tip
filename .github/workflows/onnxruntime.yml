@@ -33,9 +33,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force }}
         run: |
-          tag=$(git ls-remote --tags --refs https://github.com/microsoft/onnxruntime 'v[0-9]*' | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          tag=$(git -c http.extraheader="$auth" ls-remote --tags --refs https://github.com/microsoft/onnxruntime 'v[0-9]*' | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
           [ -n "$tag" ]
-          sha=$(git ls-remote https://github.com/microsoft/onnxruntime "refs/tags/$tag^{}" "refs/tags/$tag" | tail -1 | cut -f1)
+          sha=$(git -c http.extraheader="$auth" ls-remote https://github.com/microsoft/onnxruntime "refs/tags/$tag^{}" "refs/tags/$tag" | tail -1 | cut -f1)
           skip=false
           if [ "$FORCE" != true ] && gh release list --limit 200 --json tagName --jq '.[].tagName' | grep -q -- "-$tag\$"; then skip=true; fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -51,8 +52,7 @@ jobs:
         include:
           - {os: ubuntu-24.04, platform: linux/amd64}
           - {os: ubuntu-24.04-arm, platform: linux/arm64}
-          - {os: macos-15, platform: darwin/arm64}
-          - {os: macos-15-intel, platform: darwin/amd64}
+          - {os: macos-15, platform: darwin/arm64 darwin/amd64}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 345
     steps:

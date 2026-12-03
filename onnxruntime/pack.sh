@@ -2,7 +2,7 @@
 # build.sh action's pack step, run in the onnxruntime tree: cpu (or cuda) shared lib + headers into $OUT
 set -euo pipefail
 args=(--config Release --build_shared_lib --parallel --skip_tests --compile_no_warning_as_error --use_cache
-  --cmake_extra_defines CMAKE_POLICY_VERSION_MINIMUM=3.5 "FETCHCONTENT_BASE_DIR=$HOME/.cache/onnx-deps")
+  --build_dir "build-$PLATFORM_OS-$PLATFORM_ARCH" --cmake_extra_defines CMAKE_POLICY_VERSION_MINIMUM=3.5 "FETCHCONTENT_BASE_DIR=$HOME/.cache/onnx-deps")
 inc=(include/onnxruntime/core/session/*.h include/onnxruntime/core/providers/cpu/cpu_provider_factory.h)
 if [ "$PLATFORM_OS" = darwin ]; then
   [ "$PLATFORM_ARCH" = arm64 ] && args+=(--osx_arch arm64) || args+=(--osx_arch x86_64)
@@ -16,6 +16,6 @@ export CCACHE_DIR=$HOME/.ccache CCACHE_MAXSIZE=2G
 ./build.sh "${args[@]}"
 n=$(basename "$OUT" .tar.gz)
 rm -rf "/tmp/$n" && mkdir -p "/tmp/$n/lib" "/tmp/$n/include"
-find build -path '*Release*' \( -name 'libonnxruntime*.so*' -o -name 'libonnxruntime*.dylib' \) -not -path '*/_deps/*' -exec cp -a {} "/tmp/$n/lib/" \;
+find "build-$PLATFORM_OS-$PLATFORM_ARCH" -path '*Release*' \( -name 'libonnxruntime*.so*' -o -name 'libonnxruntime*.dylib' \) -not -path '*/_deps/*' -exec cp -a {} "/tmp/$n/lib/" \;
 cp "${inc[@]}" "/tmp/$n/include/"
 tar -C /tmp -czf "$OUT" "$n"
