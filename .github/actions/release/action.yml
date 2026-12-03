@@ -37,4 +37,5 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         TAG: ${{ inputs.tag }}
         NOTES: ${{ inputs.notes }}
-      run: gh release create "$TAG" *.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes "$NOTES"
+      # the tag names the commit this workflow ran from, the one its attestations name
+      run: gh release create "$TAG" *.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes "$NOTES"

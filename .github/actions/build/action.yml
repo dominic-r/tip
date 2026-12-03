@@ -20,22 +20,11 @@ inputs:
   pack:
     description: script run per platform in the source tree, writes the tarball to $OUT
     required: true
-  cache-key:
-    description: cache key prefix, the commit is appended
-    required: true
-  cache-path:
-    description: paths to cache
-    default: ''
 
 runs:
   using: composite
   steps:
-    - if: inputs.cache-path != ''
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ${{ inputs.cache-path }}
-        key: ${{ inputs.cache-key }}-${{ inputs.sha }}
-        restore-keys: ${{ inputs.cache-key }}-
+    # no cache: any job on main may write one, and a release is built only from its source
     - shell: bash
       env:
         REPO: ${{ inputs.repo }}

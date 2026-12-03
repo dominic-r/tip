@@ -41,7 +41,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force }}
-        run: bash .github/scripts/released.sh mathlib "${{ steps.v.outputs.sha }}" >> "$GITHUB_OUTPUT"
+          SHA: ${{ steps.v.outputs.sha }}
+        run: bash .github/scripts/released.sh mathlib "$SHA" >> "$GITHUB_OUTPUT"
       # our own Lean, the newest release of the pinned version, found here so the build job needs no token
       - id: l
         env:
@@ -65,12 +66,6 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-      - id: cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: src/.lake
-          key: mathlib-${{ needs.version.outputs.sha }}
-          restore-keys: mathlib-
       - uses: ./.github/actions/build
         with:
           repo: https://github.com/leanprover-community/mathlib4
@@ -78,13 +73,6 @@ jobs:
           version: ${{ needs.version.outputs.version }}
           platforms: linux/amd64
           pack: bash "$GITHUB_WORKSPACE/.github/scripts/mathlib/pack.sh"
-          cache-key: unused
-      # a build cut off by the time limit still leaves its finished files for the next run
-      - if: ${{ always() && steps.cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: src/.lake
-          key: mathlib-${{ needs.version.outputs.sha }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: mathlib

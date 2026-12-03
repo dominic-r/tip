@@ -53,7 +53,6 @@ jobs:
           platforms: ${{ matrix.platform }}
           prepare: bash "$GITHUB_WORKSPACE/.github/scripts/mpfr/prepare.sh"
           pack: bash "$GITHUB_WORKSPACE/.github/scripts/mpfr/pack.sh"
-          cache-key: mpfr-${{ strategy.job-index }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ strategy.job-index }}

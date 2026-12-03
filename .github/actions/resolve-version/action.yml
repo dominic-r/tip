@@ -67,6 +67,9 @@ runs:
           n=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$base." --jq length)
           version=$base.$((n + 1))
         fi
+        # both come from upstream, and every job after this one reads them
+        [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "upstream gave the commit '$sha'" >&2; exit 1; }
+        [[ $version =~ ^[A-Za-z0-9._-]+$ ]] || { echo "the stamp gave the version '$version'" >&2; exit 1; }
         echo "sha=$sha" >> "$GITHUB_OUTPUT"
         echo "version=$version" >> "$GITHUB_OUTPUT"
         echo "tag=$version-g${sha:0:9}" >> "$GITHUB_OUTPUT"

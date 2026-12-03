@@ -54,8 +54,6 @@ jobs:
           sha: ${{ needs.version.outputs.sha }}
           version: ${{ needs.version.outputs.version }}
           platforms: ${{ matrix.platform }}
-          cache-key: go-${{ strategy.job-index }}-${{ hashFiles('.github/workflows/go.yml') }}
-          cache-path: ~/.cache/go-build
           prepare: |
             echo "$VERSION" > VERSION
             export GOROOT_BOOTSTRAP=$(go env GOROOT)

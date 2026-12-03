@@ -39,7 +39,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force }}
-        run: bash .github/scripts/released.sh lean "${{ steps.v.outputs.sha }}" >> "$GITHUB_OUTPUT"
+          SHA: ${{ steps.v.outputs.sha }}
+        run: bash .github/scripts/released.sh lean "$SHA" >> "$GITHUB_OUTPUT"
 
   build:
     needs: version
@@ -57,7 +58,6 @@ jobs:
           version: ${{ needs.version.outputs.version }}
           platforms: linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
           pack: bash "$GITHUB_WORKSPACE/.github/scripts/lean/pack.sh"
-          cache-key: unused
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: lean
