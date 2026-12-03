@@ -26,13 +26,13 @@ fi
 mkdir "$work/gmp" "$work/mpfr"
 (
   cd "$work/gmp"
-  CC="${cc[*]}" "$src/gmp-src/configure" "${host[@]}" "${fat[@]}" --prefix="$prefix" --disable-shared --enable-static --with-pic
+  CC="${cc[*]}" "$src/gmp-src/configure" ${host[@]+"${host[@]}"} ${fat[@]+"${fat[@]}"} --prefix="$prefix" --disable-shared --enable-static --with-pic
   make -j"$jobs"
   make install
 )
 (
   cd "$work/mpfr"
-  CC="${cc[*]}" "$src/mpfr-src/configure" "${host[@]}" --prefix="$prefix" --with-gmp="$prefix" --disable-shared --enable-static --with-pic
+  CC="${cc[*]}" "$src/mpfr-src/configure" ${host[@]+"${host[@]}"} --prefix="$prefix" --with-gmp="$prefix" --disable-shared --enable-static --with-pic
   make -j"$jobs"
   [ -z "$native" ] || make -j"$jobs" check
   make install
