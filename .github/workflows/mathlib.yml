@@ -1,0 +1,84 @@
+name: mathlib
+
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: build even when this upstream commit is already released
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.v.outputs.sha }}
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      skip: ${{ steps.s.outputs.skip }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Mathlib's tag is named for the Lean it needs, so one pin gives a consistent pair
+      - id: pin
+        run: echo "re=^$(sed 's/\./\\./g' .github/scripts/lean/version)\$" >> "$GITHUB_OUTPUT"
+      - id: v
+        uses: ./.github/actions/resolve-version
+        with:
+          repo: https://github.com/leanprover-community/mathlib4
+          tags: ${{ steps.pin.outputs.re }}
+          token: ${{ github.token }}
+          stamp: echo mathlib-$TAG-d5.$DATE
+      - id: s
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force }}
+        run: bash .github/scripts/released.sh mathlib "${{ steps.v.outputs.sha }}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    if: needs.version.outputs.skip != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GHE_TOKEN: ${{ secrets.GHE_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/.lake
+          key: mathlib-${{ needs.version.outputs.sha }}
+          restore-keys: mathlib-
+        uses: ./.github/actions/build
+        with:
+          repo: https://github.com/leanprover-community/mathlib4
+          sha: ${{ needs.version.outputs.sha }}
+          version: ${{ needs.version.outputs.version }}
+          platforms: linux/amd64
+          pack: bash "$GITHUB_WORKSPACE/.github/scripts/mathlib/pack.sh"
+          cache-key: unused
+      # a build cut off by the time limit still leaves its finished files for the next run
+      - if: ${{ always() && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/.lake
+          key: mathlib-${{ needs.version.outputs.sha }}
+      - uses: ./.github/actions/release
+        with:
+          tag: ${{ needs.version.outputs.tag }}
+          notes: Mathlib ${{ needs.version.outputs.sha }}, Lean as pinned in .github/scripts/lean/version
+          token: ${{ github.token }}
+      - if: env.GHE_TOKEN != ''
+        uses: ./.github/actions/mirror-ghe
+        with:
+          repo: d5/tip
+          tag: ${{ needs.version.outputs.tag }}
+          notes: Mathlib ${{ needs.version.outputs.sha }}
+          token: ${{ env.GHE_TOKEN }}
