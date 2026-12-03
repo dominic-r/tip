@@ -6,7 +6,7 @@ v=${VERSION#mpfr-}
 mpfr=${v%%-d5.*}
 mirror=https://ftp.gnu.org/gnu
 
-cu() { curl -fsSL --connect-timeout 20 --retry 2 "$@"; }
+cu() { curl -fsSL --connect-timeout 20 --retry 4 --retry-all-errors "$@"; }
 
 # fetch NAME URL MIRROR_URL: the upstream copy must be a real tarball and, when the GNU mirror has it, identical.
 # gmplib.org is sometimes unreachable from a runner, so the GNU mirror then stands in for it.
@@ -27,8 +27,13 @@ fetch() {
   rm -f "$1.mirror"
 }
 
-# the release page must list the version, so a changed URL scheme fails here and is not guessed around
-cu https://www.mpfr.org/mpfr-current/ | grep -q "mpfr-$mpfr.tar.xz"
+# when mpfr.org answers, its release page must list the version, so a changed URL scheme fails here and is not guessed
+# around; when it does not answer, the GNU mirror stands in
+if page=$(cu https://www.mpfr.org/mpfr-current/ 2> /dev/null); then
+  grep -q "mpfr-$mpfr.tar.xz" <<< "$page"
+else
+  echo "mpfr.org unreachable"
+fi
 fetch mpfr.tar.xz "https://www.mpfr.org/mpfr-$mpfr/mpfr-$mpfr.tar.xz" "$mirror/mpfr/mpfr-$mpfr.tar.xz"
 
 list() { grep -oE 'gmp-[0-9]+\.[0-9]+\.[0-9]+\.tar\.xz' | sort -uV | tail -1; }
