@@ -1,0 +1,92 @@
+name: lean
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: build even when this upstream commit is already released
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.v.outputs.sha }}
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      skip: ${{ steps.s.outputs.skip }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: pin
+        run: echo "re=^$(sed 's/\./\\./g' .github/scripts/lean/version)\$" >> "$GITHUB_OUTPUT"
+      - id: v
+        uses: ./.github/actions/resolve-version
+        with:
+          repo: https://github.com/leanprover/lean4
+          tags: ${{ steps.pin.outputs.re }}
+          token: ${{ github.token }}
+          stamp: echo lean-$TAG-d5.$DATE
+      - id: s
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force }}
+        run: bash .github/scripts/released.sh lean "${{ steps.v.outputs.sha }}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    if: needs.version.outputs.skip != 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, platform: linux/amd64}
+          - {os: ubuntu-24.04-arm, platform: linux/arm64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update && sudo apt-get install -y ccache clang cmake libgmp-dev libuv1-dev libssl-dev
+      - uses: ./.github/actions/build
+        with:
+          repo: https://github.com/leanprover/lean4
+          sha: ${{ needs.version.outputs.sha }}
+          version: ${{ needs.version.outputs.version }}
+          platforms: ${{ matrix.platform }}
+          pack: bash "$GITHUB_WORKSPACE/.github/scripts/lean/pack.sh"
+          cache-key: lean-${{ strategy.job-index }}
+          cache-path: ~/.ccache
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ strategy.job-index }}
+          path: dist/*.tar.gz
+
+  release:
+    needs: [version, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      GHE_TOKEN: ${{ secrets.GHE_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: ./.github/actions/release
+        with:
+          tag: ${{ needs.version.outputs.tag }}
+          notes: lean4 ${{ needs.version.outputs.sha }}
+          token: ${{ github.token }}
+      - if: env.GHE_TOKEN != ''
+        uses: ./.github/actions/mirror-ghe
+        with:
+          repo: d5/tip
+          tag: ${{ needs.version.outputs.tag }}
+          notes: lean4 ${{ needs.version.outputs.sha }}
+          token: ${{ env.GHE_TOKEN }}

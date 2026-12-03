@@ -56,7 +56,7 @@ jobs:
           path: src/.lake
           key: mathlib-${{ needs.version.outputs.sha }}
           restore-keys: mathlib-
-        uses: ./.github/actions/build
+      - uses: ./.github/actions/build
         with:
           repo: https://github.com/leanprover-community/mathlib4
           sha: ${{ needs.version.outputs.sha }}
