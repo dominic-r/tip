@@ -41,29 +41,23 @@ jobs:
   build:
     needs: version
     if: needs.version.outputs.skip != 'true'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 300
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {os: ubuntu-24.04, platform: linux/amd64}
-          - {os: ubuntu-24.04-arm, platform: linux/arm64}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: sudo apt-get update && sudo apt-get install -y ccache clang cmake libgmp-dev libuv1-dev libssl-dev
       - uses: ./.github/actions/build
         with:
           repo: https://github.com/leanprover/lean4
           sha: ${{ needs.version.outputs.sha }}
           version: ${{ needs.version.outputs.version }}
-          platforms: ${{ matrix.platform }}
+          platforms: linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
           pack: bash "$GITHUB_WORKSPACE/.github/scripts/lean/pack.sh"
-          cache-key: lean-${{ strategy.job-index }}
-          cache-path: ~/.ccache
+          cache-key: unused
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ${{ strategy.job-index }}
+          name: lean
           path: dist/*.tar.gz
 
   release:
