@@ -51,7 +51,7 @@ jobs:
           sha: ${{ needs.version.outputs.sha }}
           version: ${{ needs.version.outputs.version }}
           platforms: ${{ matrix.platform }}
-          pack: bash "$GITHUB_WORKSPACE/ggml/pack.sh"
+          pack: bash "$GITHUB_WORKSPACE/.github/scripts/ggml/pack.sh"
           cache-key: ggml-${{ strategy.job-index }}
           cache-path: ~/.ccache
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -76,7 +76,7 @@ jobs:
           sha: ${{ needs.version.outputs.sha }}
           version: ${{ needs.version.outputs.version }}-cuda
           platforms: linux/amd64
-          pack: bash "$GITHUB_WORKSPACE/ggml/pack.sh"
+          pack: bash "$GITHUB_WORKSPACE/.github/scripts/ggml/pack.sh"
           cache-key: ggml-cuda
           cache-path: ~/.ccache
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

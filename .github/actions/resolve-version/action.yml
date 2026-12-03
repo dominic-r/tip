@@ -44,6 +44,8 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
       run: |
         # the token only goes to github.com, never to another upstream
+        # outside the workspace, whose checkout already sets an Authorization header
+        cd "$RUNNER_TEMP"
         auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
         git() { command git -c "http.https://github.com/.extraheader=$auth" "$@"; }
         tag=
