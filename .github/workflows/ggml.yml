@@ -23,7 +23,7 @@ jobs:
           repo: https://github.com/ggml-org/llama.cpp
           tags: '^b[0-9]+$'
           token: ${{ github.token }}
-          stamp: echo $TAG-d5.$DATE
+          stamp: echo llama.cpp-$TAG-d5.$DATE
 
   build:
     needs: version
