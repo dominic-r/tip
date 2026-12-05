@@ -1,4 +1,4 @@
-From 5e08bc448c93935dab8d2616ff8f0bd0fe3a1ec1 Mon Sep 17 00:00:00 2001
+From 634c1f8927a8fa3ca4238113e56977e9126b859d Mon Sep 17 00:00:00 2001
 From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:37:56 -0500
 Subject: [PATCH 14/14] reduce desktop and CLI binary size and remove Clerk
@@ -11,10 +11,10 @@ Subject: [PATCH 14/14] reduce desktop and CLI binary size and remove Clerk
  apps/web/src/i18n/initializeI18n.ts           |  8 +-
  apps/web/src/main.tsx                         | 30 +-----
  scripts/build-cli-archive.ts                  |  1 +
- scripts/build-desktop-artifact.ts             | 45 +++------
+ scripts/build-desktop-artifact.ts             | 85 +++--------------
  scripts/lib/cli-external-packages.ts          | 23 ++++-
  scripts/lib/desktop-external-packages.ts      | 11 ++-
- 9 files changed, 64 insertions(+), 184 deletions(-)
+ 9 files changed, 65 insertions(+), 223 deletions(-)
 
 diff --git a/apps/desktop/src/app/DesktopClerk.ts b/apps/desktop/src/app/DesktopClerk.ts
 index e84dea47..57a68f2a 100644
@@ -309,7 +309,7 @@ index d55d8799..51994702 100644
    ]) {
      yield* fs.remove(path.join(input.stageDir, entry), { recursive: true, force: true });
 diff --git a/scripts/build-desktop-artifact.ts b/scripts/build-desktop-artifact.ts
-index abc86543..957706b2 100644
+index abc86543..c537c89e 100644
 --- a/scripts/build-desktop-artifact.ts
 +++ b/scripts/build-desktop-artifact.ts
 @@ -40,7 +40,6 @@ import {
@@ -399,7 +399,7 @@ index abc86543..957706b2 100644
  
    yield* assertPlatformBuildResources(
      options.platform,
-@@ -4034,13 +4031,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4034,44 +4031,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
    const stageProdResourcesDir = path.join(stageAppDir, "apps/desktop/prod-resources");
    yield* fs.copy(stageResourcesDir, stageProdResourcesDir);
  
@@ -410,11 +410,65 @@ index abc86543..957706b2 100644
 -          catch: MacPasskeySigningConfigurationResolutionError.fromCause,
 -        })
 -      : undefined;
-+  const configuredMacPasskeySigning: MacPasskeySigningConfiguration | undefined = undefined;
-   const macPasskeySigning = configuredMacPasskeySigning
-     ? {
-         ...configuredMacPasskeySigning,
-@@ -4156,7 +4147,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+-  const macPasskeySigning = configuredMacPasskeySigning
+-    ? {
+-        ...configuredMacPasskeySigning,
+-        provisioningProfilePath: path.resolve(
+-          repoRoot,
+-          configuredMacPasskeySigning.provisioningProfilePath,
+-        ),
+-      }
+-    : undefined;
+-  const macEntitlementsPath = macPasskeySigning
+-    ? path.join(stageAppDir, "entitlements.mac.plist")
+-    : undefined;
+-  let macWebAuthn: MacWebAuthnEntitlements | undefined;
+-  if (macPasskeySigning && macEntitlementsPath) {
+-    if (!(yield* fs.exists(macPasskeySigning.provisioningProfilePath))) {
+-      return yield* new MacProvisioningProfileNotFoundError({
+-        provisioningProfilePath: macPasskeySigning.provisioningProfilePath,
+-      });
+-    }
+-    macWebAuthn = resolveMacWebAuthnEntitlements(
+-      yield* fs.readFileString(macPasskeySigning.provisioningProfilePath),
+-      macPasskeySigning,
+-    );
+-    yield* Effect.log(
+-      `[desktop-artifact] In-app browser passkeys: Touch ID ${macWebAuthn.touchIdKeychainAccessGroup ? "enabled" : "disabled"}, browser passkeys ${macWebAuthn.browserPasskeys ? "enabled" : "disabled"}.`,
+-    );
+-    yield* fs.writeFileString(
+-      macEntitlementsPath,
+-      renderMacPasskeyEntitlements(macPasskeySigning, macWebAuthn),
+-    );
+-  }
++  // Clerk/WebAuthn passkey provisioning is disabled in this build.
+ 
+   const stageDependencies =
+     options.platform === "win"
+@@ -4096,8 +4056,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+     version: appVersion,
+     buildVersion: appVersion,
+     t3codeCommitHash: commitHash,
+-    // Read by apps/desktop/src/preview/Passkeys.ts; must match the signed entitlements.
+-    ...(macWebAuthn ? { t3codeWebAuthn: macWebAuthn } : {}),
+     private: true,
+     packageManager: rootPackageJson.packageManager,
+     description:
+@@ -4113,12 +4071,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+       options.signed,
+       options.mockUpdates,
+       options.mockUpdateServerPort,
+-      macPasskeySigning && macEntitlementsPath
+-        ? {
+-            entitlementsPath: macEntitlementsPath,
+-            provisioningProfilePath: macPasskeySigning.provisioningProfilePath,
+-          }
+-        : undefined,
++      undefined,
+       bundlesWslRuntime({ platform: options.platform, runtimeArchivePath: options.wslRuntime }),
+       options.arch,
+     ),
+@@ -4156,7 +4109,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
      }),
      { label: "vp install --prod", verbose: options.verbose },
    );
@@ -422,7 +476,7 @@ index abc86543..957706b2 100644
    yield* stageKeyringNativeBinaries(stageAppDir, options.platform, options.arch);
  
    if (options.platform === "win" && windowsServerAsarPath) {
-@@ -4175,13 +4165,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4175,13 +4127,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
        verbose: options.verbose,
      });
    }
