@@ -9,8 +9,8 @@ if [ "$#" -ne 2 ]; then
   exit 2
 fi
 
-repo_dir=$1
-patches_dir=$2
+repo_dir=$(cd "$1" && pwd)
+patches_dir=$(cd "$2" && pwd)
 
 patches=("$patches_dir"/*.patch)
 if [ "${#patches[@]}" -eq 0 ]; then

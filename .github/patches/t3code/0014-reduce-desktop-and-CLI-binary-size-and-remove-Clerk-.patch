@@ -1,4 +1,4 @@
-From 0f1f596c3d0169a3b2b579956cef837a06ffd462 Mon Sep 17 00:00:00 2001
+From 5e08bc448c93935dab8d2616ff8f0bd0fe3a1ec1 Mon Sep 17 00:00:00 2001
 From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:37:56 -0500
 Subject: [PATCH 14/14] reduce desktop and CLI binary size and remove Clerk

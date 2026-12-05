@@ -1,4 +1,4 @@
-From 8217b72ba2370264b6adf4d6f5ec52480b4a28b4 Mon Sep 17 00:00:00 2001
+From d8a542cc01a3122ae4dbf0702336cc1a84681526 Mon Sep 17 00:00:00 2001
 From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:37:03 -0500
 Subject: [PATCH 13/14] enable Linux CoW worktrees and dk worktree delegation
@@ -185,7 +185,7 @@ index 3c59ce54..ba7b7705 100644
        cwd: input.cwd,
 diff --git a/apps/server/src/vcs/dkWorktree.ts b/apps/server/src/vcs/dkWorktree.ts
 new file mode 100644
-index 00000000..9e98a5c0
+index 00000000..f528aa4f
 --- /dev/null
 +++ b/apps/server/src/vcs/dkWorktree.ts
 @@ -0,0 +1,135 @@
@@ -260,7 +260,7 @@ index 00000000..9e98a5c0
 +    args.push("--new-branch", input.newRefName);
 +  }
 +  const result = await runDk(args, DK_WORKTREE_TIMEOUT_MS);
-+  if (result.missing || result.exitCode === 2) {
++  if (result.missing || result.exitCode === 2 || result.exitCode === 3) {
 +    return { status: "unmanaged" };
 +  }
 +  if (result.exitCode !== 0) {
