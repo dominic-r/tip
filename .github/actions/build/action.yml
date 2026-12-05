@@ -1,13 +1,13 @@
 name: build
-description: fetch a source commit, build it, pack one tarball per platform into dist/
+description: fetch a source commit when repo is set, build it, pack one tarball per platform into dist/
 
 inputs:
   repo:
-    description: source git url
-    required: true
+    description: source git url; omit when prepare or pack fetches its own sources
+    default: ''
   sha:
-    description: commit to build
-    required: true
+    description: commit to build; required when repo is set
+    default: ''
   version:
     description: version stamp, exported to the scripts as VERSION
     required: true
@@ -30,9 +30,14 @@ runs:
         REPO: ${{ inputs.repo }}
         SHA: ${{ inputs.sha }}
       run: |
-        git init -q src
-        git -C src fetch -q --depth 1 "$REPO" "$SHA"
-        git -C src checkout -q FETCH_HEAD
+        if [ -n "$REPO" ] || [ -n "$SHA" ]; then
+          [ -n "$REPO" ] && [ -n "$SHA" ] || { echo "repo and sha must be set together" >&2; exit 1; }
+          git init -q src
+          git -C src fetch -q --depth 1 "$REPO" "$SHA"
+          git -C src checkout -q FETCH_HEAD
+        else
+          mkdir -p src
+        fi
     - if: inputs.prepare != ''
       shell: bash
       working-directory: src

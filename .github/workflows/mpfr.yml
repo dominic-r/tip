@@ -13,7 +13,7 @@ jobs:
   version:
     runs-on: ubuntu-latest
     outputs:
-      sha: ${{ steps.v.outputs.sha }}
+      mpfr: ${{ steps.v.outputs.mpfr }}
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
     steps:
@@ -21,12 +21,9 @@ jobs:
         with:
           persist-credentials: false
       - id: v
-        uses: ./.github/actions/resolve-version
-        with:
-          repo: https://gitlab.inria.fr/mpfr/mpfr.git
-          tags: '^[0-9]+\.[0-9]+\.[0-9]+$'
-          token: ${{ github.token }}
-          stamp: echo mpfr-$TAG-d5.$DATE
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/mpfr/version.sh >> "$GITHUB_OUTPUT"
 
   build:
     needs: version
@@ -47,8 +44,6 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y m4
       - uses: ./.github/actions/build
         with:
-          repo: https://gitlab.inria.fr/mpfr/mpfr.git
-          sha: ${{ needs.version.outputs.sha }}
           version: ${{ needs.version.outputs.version }}
           platforms: ${{ matrix.platform }}
           prepare: bash "$GITHUB_WORKSPACE/.github/scripts/mpfr/prepare.sh"
@@ -79,12 +74,12 @@ jobs:
       - uses: ./.github/actions/release
         with:
           tag: ${{ needs.version.outputs.tag }}
-          notes: mpfr ${{ needs.version.outputs.sha }}
+          notes: mpfr ${{ needs.version.outputs.mpfr }}
           token: ${{ github.token }}
       - if: env.GHE_TOKEN != ''
         uses: ./.github/actions/mirror-ghe
         with:
           repo: d5/tip
           tag: ${{ needs.version.outputs.tag }}
-          notes: mpfr ${{ needs.version.outputs.sha }}
+          notes: mpfr ${{ needs.version.outputs.mpfr }}
           token: ${{ env.GHE_TOKEN }}

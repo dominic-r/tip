@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# build action's prepare step, run in the MPFR git tree at the release tag: fetch the release tarballs, which are
-# what MPFR ships (the git tree needs autotools), and unpack them to mpfr-src and gmp-src
+# build action's prepare step: fetch the MPFR and GMP release tarballs (the git tree needs autotools) and unpack them
+# to mpfr-src and gmp-src
 set -euo pipefail
 v=${VERSION#mpfr-}
 mpfr=${v%%-d5.*}
@@ -30,13 +30,13 @@ fetch() {
 # when mpfr.org answers, its release page must list the version, so a changed URL scheme fails here and is not guessed
 # around; when it does not answer, the GNU mirror stands in
 if page=$(cu https://www.mpfr.org/mpfr-current/ 2> /dev/null); then
-  grep -q "mpfr-$mpfr.tar.xz" <<< "$page"
+  LC_ALL=C grep -aqF "mpfr-$mpfr.tar.xz" <<< "$page"
 else
   echo "mpfr.org unreachable"
 fi
 fetch mpfr.tar.xz "https://www.mpfr.org/mpfr-$mpfr/mpfr-$mpfr.tar.xz" "$mirror/mpfr/mpfr-$mpfr.tar.xz"
 
-list() { grep -oE 'gmp-[0-9]+\.[0-9]+\.[0-9]+\.tar\.xz' | sort -uV | tail -1; }
+list() { LC_ALL=C grep -aoE 'gmp-[0-9]+\.[0-9]+\.[0-9]+\.tar\.xz' | sort -uV | tail -1; }
 gmp=$(cu https://gmplib.org/download/gmp/ 2> /dev/null | list || true)
 [ -n "$gmp" ] || gmp=$(cu "$mirror/gmp/" | list)
 [ -n "$gmp" ]
