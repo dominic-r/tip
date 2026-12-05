@@ -35,8 +35,10 @@ jobs:
           token: ${{ github.token }}
           stamp: |
             base=$(jq -r .version apps/desktop/package.json)
-            [ -n "$base" ] && [ "$base" != null ]
-            echo "t3code-v${base}-d5.${DATE}"
+            core=${base%%[-+]*}
+            IFS=. read -r major minor patch <<< "$core"
+            [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ ]]
+            echo "t3code-v${major}.${minor}.$((patch + 1))-d5.${DATE}"
       - id: a
         env:
           VERSION: ${{ steps.v.outputs.version }}
