@@ -1,0 +1,186 @@
+From f62a0f78fd335cf22e93bac5ff1946df91d0795c Mon Sep 17 00:00:00 2001
+From: Dominic R <dominic@sdko.org>
+Date: Sat, 5 Dec 2026 15:23:40 -0500
+Subject: [PATCH 06/14] route updates and static assets through d5static.ca
+
+---
+ .../desktop/src/app/DesktopStartupRecovery.ts |  2 +-
+ .../src/updates/DesktopUpdatePolicy.ts        |  4 ++--
+ apps/server/src/provider/ModelManifest.ts     |  3 +--
+ apps/server/src/usage/UsageService.ts         | 10 ++--------
+ .../web/src/components/desktopUpdate.logic.ts |  2 +-
+ packages/shared/src/cliRelease.ts             | 19 ++++++++++---------
+ scripts/build-desktop-artifact.ts             | 12 ++++++++----
+ 7 files changed, 25 insertions(+), 27 deletions(-)
+
+diff --git a/apps/desktop/src/app/DesktopStartupRecovery.ts b/apps/desktop/src/app/DesktopStartupRecovery.ts
+index cfd2be6e..8ba93754 100644
+--- a/apps/desktop/src/app/DesktopStartupRecovery.ts
++++ b/apps/desktop/src/app/DesktopStartupRecovery.ts
+@@ -20,7 +20,7 @@ import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+ import * as DesktopObservability from "./DesktopObservability.ts";
+ import * as DesktopState from "./DesktopState.ts";
+ 
+-const RELEASES_URL = "https://github.com/pingdotgg/t3code/releases";
++const RELEASES_URL = "https://github.com/dominic-r/tip/releases";
+ const LAST_STARTED_VERSION_FILE = "desktop-last-started-version";
+ // Buttons are plain links to this host; will-navigate cancels them and runs the action.
+ const ACTION_ORIGIN = "https://startup-recovery.invalid";
+diff --git a/apps/desktop/src/updates/DesktopUpdatePolicy.ts b/apps/desktop/src/updates/DesktopUpdatePolicy.ts
+index 757db831..f8f725df 100644
+--- a/apps/desktop/src/updates/DesktopUpdatePolicy.ts
++++ b/apps/desktop/src/updates/DesktopUpdatePolicy.ts
+@@ -31,8 +31,8 @@ export class DesktopUpdatePolicy extends Context.Service<DesktopUpdatePolicy, Up
+ 
+ export const unmanagedUpdatePolicy: UpdatePolicy = {
+   mode: "auto",
+-  feedUrl: undefined,
+-  allowNightly: true,
++  feedUrl: "https://dl.d5static.ca/tip/t3code",
++  allowNightly: false,
+   message: null,
+ };
+ 
+diff --git a/apps/server/src/provider/ModelManifest.ts b/apps/server/src/provider/ModelManifest.ts
+index 7d790b47..3b92cc41 100644
+--- a/apps/server/src/provider/ModelManifest.ts
++++ b/apps/server/src/provider/ModelManifest.ts
+@@ -25,8 +25,7 @@ import {
+ } from "./providerCompatibility.ts";
+ import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
+ 
+-const MODEL_MANIFEST_URL =
+-  "https://raw.githubusercontent.com/pingdotgg/t3code/main/apps/server/src/provider/model-manifest.json";
++const MODEL_MANIFEST_URL = "https://model-manifest.d5static.ca/model-manifest.json";
+ 
+ const MANIFEST_TTL_MS = 60 * 60 * 1000;
+ 
+diff --git a/apps/server/src/usage/UsageService.ts b/apps/server/src/usage/UsageService.ts
+index 845cbdf4..e8cfe5f2 100644
+--- a/apps/server/src/usage/UsageService.ts
++++ b/apps/server/src/usage/UsageService.ts
+@@ -80,10 +80,7 @@ import {
+   type ScanCache,
+ } from "./usageScanCache.ts";
+ 
+-const LITELLM_RATES_URL =
+-  "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json";
+-const LITELLM_RATES_API_URL =
+-  "https://api.github.com/repos/BerriAI/litellm/contents/model_prices_and_context_window.json?ref=main";
++const LITELLM_RATES_URL = "https://litellm.d5static.ca/model_prices_and_context_window.json";
+ 
+ const RATES_TTL_MS = 24 * 60 * 60 * 1000;
+ 
+@@ -553,10 +550,7 @@ export const make = Effect.gen(function* () {
+ 
+   const fetchAndSaveRates = Effect.fn("UsageService.fetchAndSaveRates")(function* () {
+     const now = yield* Clock.currentTimeMillis;
+-    let fetched = yield* fetchRates(LITELLM_RATES_URL);
+-    if (fetched === null) {
+-      fetched = yield* fetchRates(LITELLM_RATES_API_URL, "application/vnd.github.raw+json");
+-    }
++    const fetched = yield* fetchRates(LITELLM_RATES_URL);
+     if (fetched === null) {
+       ratesLastFailedAtMs = yield* Clock.currentTimeMillis;
+       if (rates.size > 0) ratesStatus = "cached";
+diff --git a/apps/web/src/components/desktopUpdate.logic.ts b/apps/web/src/components/desktopUpdate.logic.ts
+index 2b1a22fd..67711a1e 100644
+--- a/apps/web/src/components/desktopUpdate.logic.ts
++++ b/apps/web/src/components/desktopUpdate.logic.ts
+@@ -12,7 +12,7 @@ import { channelSwitchLabel } from "./sidebar/updateEverything.logic";
+ 
+ export type DesktopUpdateButtonAction = "download" | "install" | "none";
+ 
+-const DEFAULT_DESKTOP_RELEASE_REPOSITORY = "pingdotgg/t3code";
++const DEFAULT_DESKTOP_RELEASE_REPOSITORY = "dominic-r/tip";
+ const GITHUB_REPOSITORY_SEGMENT = /^[A-Za-z0-9._-]+$/u;
+ 
+ function isValidRepositorySegment(value: string | undefined): value is string {
+diff --git a/packages/shared/src/cliRelease.ts b/packages/shared/src/cliRelease.ts
+index 55d2bc76..48e627a5 100644
+--- a/packages/shared/src/cliRelease.ts
++++ b/packages/shared/src/cliRelease.ts
+@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
+ 
+ import { compareSemverVersions } from "./semver.ts";
+ 
+-const CLI_RELEASE_REPOSITORY = "pingdotgg/t3code";
++const CLI_RELEASE_REPOSITORY = "dominic-r/tip";
+ export const CLI_RELEASES_PAGE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases`;
+ export const CLI_RELEASE_CHECKSUMS_FILE = "SHA256SUMS";
+ export const CLI_RELEASE_BASE_URL_ENV = "T3CODE_RELEASE_BASE_URL";
+@@ -42,13 +42,13 @@ export function cliArchiveFileName(version: string, platformKey: CliArchivePlatf
+   return `t3-${version}-${platformKey}.${platformKey.startsWith("win32") ? "zip" : "tar.gz"}`;
+ }
+ 
+-const CLI_RELEASE_DEFAULT_BASE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases/download`;
++const CLI_RELEASE_DEFAULT_BASE_URL = "https://dl.d5static.ca/tip/t3code";
+ 
+ export function cliReleaseDownloadBaseUrl(
+-  version: string,
++  _version: string,
+   baseUrl: string | undefined = CLI_RELEASE_DEFAULT_BASE_URL,
+ ): string {
+-  return `${(baseUrl?.trim() || CLI_RELEASE_DEFAULT_BASE_URL).replace(/\/+$/, "")}/v${version}`;
++  return (baseUrl?.trim() || CLI_RELEASE_DEFAULT_BASE_URL).replace(/\/+$/, "");
+ }
+ 
+ /** `segments` added to `baseUrl`'s path, keeping its query, such as a signed mirror URL's token. */
+@@ -58,13 +58,13 @@ export function releaseAssetUrl(baseUrl: string, ...segments: ReadonlyArray<stri
+   return url.toString();
+ }
+ 
+-/** A file of release `version`, from `baseUrl` laid out as GitHub's release downloads. */
++/** A file of release `version`, served flat under the mirror's t3code prefix (`dl.d5static.ca/tip/t3code/<file>`). */
+ export function cliReleaseAssetUrl(
+-  version: string,
++  _version: string,
+   fileName: string,
+   baseUrl: string | undefined = CLI_RELEASE_DEFAULT_BASE_URL,
+ ): string {
+-  return releaseAssetUrl(baseUrl?.trim() || CLI_RELEASE_DEFAULT_BASE_URL, `v${version}`, fileName);
++  return releaseAssetUrl(baseUrl?.trim() || CLI_RELEASE_DEFAULT_BASE_URL, fileName);
+ }
+ 
+ export function parseChecksums(text: string): ReadonlyMap<string, string> {
+@@ -147,8 +147,9 @@ export function newestCliReleaseVersion(
+ ): string | undefined {
+   for (const release of releases) {
+     if (release.draft && options?.includeDrafts !== true) continue;
+-    const version = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(release.tag_name)?.[1];
+-    if (version === undefined) continue;
++    const rawVersion = /^(?:t3code-)?v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(release.tag_name)?.[1];
++    if (rawVersion === undefined) continue;
++    const version = rawVersion.replace(/-g[0-9a-f]{7,40}$/i, "");
+     if (cliReleaseChannelOf(version) === channel) return version;
+   }
+   return undefined;
+diff --git a/scripts/build-desktop-artifact.ts b/scripts/build-desktop-artifact.ts
+index a8ddf5bf..abc86543 100644
+--- a/scripts/build-desktop-artifact.ts
++++ b/scripts/build-desktop-artifact.ts
+@@ -2873,16 +2873,20 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
+   // Missing publish config infers a GitHub feed from tokens; staging has no repository, so manifest generation would crash.
+   buildConfig.publish = null;
+   if (!isDesktopPreviewVersion(version)) {
+-    const publishConfig = yield* resolveGitHubPublishConfig(updateChannel);
+-    if (publishConfig) {
+-      buildConfig.publish = [publishConfig];
+-    } else if (mockUpdates) {
++    if (mockUpdates) {
+       buildConfig.publish = [
+         {
+           provider: "generic",
+           url: resolveMockUpdateServerUrl(mockUpdateServerPort),
+         },
+       ];
++    } else {
++      buildConfig.publish = [
++        {
++          provider: "generic",
++          url: "https://dl.d5static.ca/tip/t3code",
++        },
++      ];
+     }
+   }
+ 

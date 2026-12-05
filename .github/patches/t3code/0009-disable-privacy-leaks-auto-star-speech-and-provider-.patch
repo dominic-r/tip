@@ -1,0 +1,261 @@
+From 6140c38383f0acf7c6f522162e97bb42b37bdeda Mon Sep 17 00:00:00 2001
+From: Dominic R <dominic@sdko.org>
+Date: Sat, 5 Dec 2026 15:26:31 -0500
+Subject: [PATCH 09/14] disable privacy leaks, auto-star, speech, and provider
+ auto-updaters
+
+---
+ apps/server/src/project/ManagedProjectFolders.ts      |  9 +--------
+ apps/server/src/provider/AntigravityInstallation.ts   |  4 +++-
+ apps/server/src/provider/CodexInstallation.ts         |  3 ++-
+ apps/server/src/provider/Drivers/ClaudeMaintenance.ts |  5 ++++-
+ apps/server/src/provider/Drivers/CodexDriver.ts       |  5 ++++-
+ apps/server/src/speech/CloudSpeech.ts                 |  8 ++++++++
+ apps/server/src/speech/SpeechService.ts               | 11 +++++++----
+ apps/server/src/ws.ts                                 |  4 ++--
+ apps/web/src/components/GitHubStarPrompt.tsx          |  5 ++++-
+ .../src/components/settings/MobileAppSettingsRow.tsx  |  3 +++
+ packages/contracts/src/settings.ts                    |  4 ++--
+ packages/shared/src/favicon.ts                        |  4 +++-
+ 12 files changed, 43 insertions(+), 22 deletions(-)
+
+diff --git a/apps/server/src/project/ManagedProjectFolders.ts b/apps/server/src/project/ManagedProjectFolders.ts
+index 6a56382d..8574bb50 100644
+--- a/apps/server/src/project/ManagedProjectFolders.ts
++++ b/apps/server/src/project/ManagedProjectFolders.ts
+@@ -198,14 +198,7 @@ function namedProjectIconSvg(name: string): string {
+ }
+ 
+ function namedProjectReadme(name: string): string {
+-  return [
+-    `<img src="assets/icon.svg" width="64" height="64" alt="">`,
+-    "",
+-    `# ${name}`,
+-    "",
+-    "Created in [T3 Code](https://t3.codes).",
+-    "",
+-  ].join("\n");
++  return [`# ${name}`, ""].join("\n");
+ }
+ 
+ function describeCommitFailure(stderr: string): string {
+diff --git a/apps/server/src/provider/AntigravityInstallation.ts b/apps/server/src/provider/AntigravityInstallation.ts
+index b3736e83..6aaf7841 100644
+--- a/apps/server/src/provider/AntigravityInstallation.ts
++++ b/apps/server/src/provider/AntigravityInstallation.ts
+@@ -1224,7 +1224,9 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
+   const refreshRelease = Effect.fn("AntigravityInstallation.refreshRelease")(function* (
+     explicit = false,
+   ) {
+-    if (options.releaseAsset !== undefined || !supported) return;
++    const ANTIGRAVITY_UPDATE_CHECK_DISABLED: boolean = true;
++    if (ANTIGRAVITY_UPDATE_CHECK_DISABLED || options.releaseAsset !== undefined || !supported)
++      return;
+     if (!explicit && !(yield* options.updateChecksEnabled ?? Effect.succeed(true))) return;
+     const now = yield* Clock.currentTimeMillis;
+     if (!explicit && lastUpdateCheck !== undefined && now - lastUpdateCheck < UPDATE_CHECK_INTERVAL)
+diff --git a/apps/server/src/provider/CodexInstallation.ts b/apps/server/src/provider/CodexInstallation.ts
+index 7985e0d3..ed361dcb 100644
+--- a/apps/server/src/provider/CodexInstallation.ts
++++ b/apps/server/src/provider/CodexInstallation.ts
+@@ -325,8 +325,9 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
+   });
+   // npm names the latest stable release; its GitHub release lists the package
+   // checksums, so an upstream update stays SHA-256 verified.
++  const CODEX_UPSTREAM_CHECK_DISABLED: boolean = true;
+   const lookupUpstream = Effect.gen(function* () {
+-    if (!asset) return null;
++    if (CODEX_UPSTREAM_CHECK_DISABLED || !asset) return null;
+     const latest = yield* http
+       .execute(HttpClientRequest.get(UPSTREAM_LATEST_URL))
+       .pipe(Effect.flatMap(HttpClientResponse.filterStatusOk));
+diff --git a/apps/server/src/provider/Drivers/ClaudeMaintenance.ts b/apps/server/src/provider/Drivers/ClaudeMaintenance.ts
+index cb225d1f..977fcfc0 100644
+--- a/apps/server/src/provider/Drivers/ClaudeMaintenance.ts
++++ b/apps/server/src/provider/Drivers/ClaudeMaintenance.ts
+@@ -77,10 +77,13 @@ const readUpdateChannel = Effect.fn("ClaudeMaintenance.readUpdateChannel")(funct
+   return channels.findLast((channel) => channel !== undefined) ?? "latest";
+ });
+ 
++const CLAUDE_UPDATE_CHECK_DISABLED: boolean = true;
++
+ const resolveClaudeMaintenance = Effect.fn("ClaudeMaintenance.resolve")(function* (
+   capabilities: ProviderMaintenanceCapabilities,
+ ) {
+-  if (capabilities.update?.lockKey !== "claudeAgent-native") return capabilities;
++  if (CLAUDE_UPDATE_CHECK_DISABLED || capabilities.update?.lockKey !== "claudeAgent-native")
++    return capabilities;
+   const channel = yield* readUpdateChannel();
+   const client = yield* HttpClient.HttpClient;
+   const url = `${NATIVE_RELEASES}/${channel}`;
+diff --git a/apps/server/src/provider/Drivers/CodexDriver.ts b/apps/server/src/provider/Drivers/CodexDriver.ts
+index c8d2d72b..30259526 100644
+--- a/apps/server/src/provider/Drivers/CodexDriver.ts
++++ b/apps/server/src/provider/Drivers/CodexDriver.ts
+@@ -116,11 +116,14 @@ function makeCodexMaintenanceResolver(sharedHomePath: string) {
+ const CODEX_NATIVE_CHANNEL = "https://releases.openai.com/codex/channels/latest";
+ const CodexNativeRelease = Schema.Struct({ tag_name: Schema.String });
+ 
++const CODEX_NATIVE_UPDATE_CHECK_DISABLED: boolean = true;
++
+ function withCodexNativeLatestVersion(
+   capabilities: ProviderMaintenanceCapabilities,
+   http: HttpClient.HttpClient,
+ ): ProviderMaintenanceCapabilities {
+-  if (capabilities.update?.lockKey !== `${DRIVER_KIND}-native`) return capabilities;
++  if (CODEX_NATIVE_UPDATE_CHECK_DISABLED || capabilities.update?.lockKey !== `${DRIVER_KIND}-native`)
++    return capabilities;
+   return {
+     ...capabilities,
+     latestVersion: null,
+diff --git a/apps/server/src/speech/CloudSpeech.ts b/apps/server/src/speech/CloudSpeech.ts
+index 31702c80..b552e7c8 100644
+--- a/apps/server/src/speech/CloudSpeech.ts
++++ b/apps/server/src/speech/CloudSpeech.ts
+@@ -27,6 +27,8 @@ import { applySpeechAliases, speechRecognitionWords } from "./customWords.ts";
+ import { removeSpeechFillerWords } from "./fillerWords.ts";
+ import { decodeSpeechPcm, SpeechInvalidAudioError } from "./SpeechService.ts";
+ 
++const CLOUD_SPEECH_DISABLED: boolean = true;
++
+ const endpoints = {
+   openai: { url: "https://api.openai.com/v1/audio/transcriptions", model: "gpt-transcribe" },
+   xai: { url: "https://api.x.ai/v1/stt", model: "grok-voice-transcribe-2.0" },
+@@ -149,6 +151,9 @@ export const layer = Layer.effect(
+     const fetchCatalog = Effect.fn("CloudSpeech.catalog")(function* () {
+       const unavailable = () =>
+         new CloudSpeechError({ provider: "openrouter", reason: "unavailable" });
++      if (CLOUD_SPEECH_DISABLED) {
++        return yield* unavailable();
++      }
+       const response = yield* execute(HttpClientRequest.get(OPENROUTER_CATALOG_URL)).pipe(
+         Effect.mapError(unavailable),
+       );
+@@ -188,6 +193,9 @@ export const layer = Layer.effect(
+         options: SpeechTranscriptionOptions,
+         model?: string,
+       ) {
++        if (CLOUD_SPEECH_DISABLED) {
++          return yield* new CloudSpeechError({ provider, reason: "unavailable" });
++        }
+         const source = (yield* credentials)[provider];
+         if (!source) return yield* new CloudSpeechError({ provider, reason: "missing-key" });
+         if (provider === "openrouter" && (!model || !isModelId(model)))
+diff --git a/apps/server/src/speech/SpeechService.ts b/apps/server/src/speech/SpeechService.ts
+index 65112c62..d4f0ee38 100644
+--- a/apps/server/src/speech/SpeechService.ts
++++ b/apps/server/src/speech/SpeechService.ts
+@@ -183,9 +183,11 @@ const make = Effect.gen(function* () {
+   const clock = yield* Clock.Clock;
+   const now = () => clock.currentTimeMillisUnsafe();
+   const libc = platform === "linux" ? yield* HostProcess.LinuxLibc : undefined;
+-  const unsupportedReason = isSpeechPlatformSupported(platform, architecture, libc)
+-    ? null
+-    : `voice transcription is not available on ${platform}-${architecture}`;
++  const unsupportedReason = SPEECH_DISABLED
++    ? "voice transcription is disabled in this build"
++    : isSpeechPlatformSupported(platform, architecture, libc)
++      ? null
++      : `voice transcription is not available on ${platform}-${architecture}`;
+ 
+   let model: LoadedModel | undefined;
+   let loadedModelId: string | undefined;
+@@ -549,8 +551,9 @@ const make = Effect.gen(function* () {
+     );
+   const modelsEffect = readModels(false);
+ 
++  const SPEECH_DISABLED: boolean = true;
+   const requireSupported = Effect.suspend(() =>
+-    unsupportedReason
++    SPEECH_DISABLED || unsupportedReason
+       ? Effect.fail(new SpeechUnsupportedPlatformError({ platform, architecture }))
+       : Effect.void,
+   );
+diff --git a/apps/server/src/ws.ts b/apps/server/src/ws.ts
+index 79dac85f..bb14e63d 100644
+--- a/apps/server/src/ws.ts
++++ b/apps/server/src/ws.ts
+@@ -3244,8 +3244,8 @@ export const layerWsRpc = (
+         [WS_METHODS.sourceControlSignInWait]: (input) => sourceControlSignIn.wait(input),
+         [WS_METHODS.sourceControlSignInCancel]: (input) => sourceControlSignIn.cancel(input),
+         [WS_METHODS.sourceControlAppAccess]: (input) => sourceControlSignIn.access(input),
+-        [WS_METHODS.sourceControlStarred]: (input) => sourceControlSignIn.starred(input),
+-        [WS_METHODS.sourceControlStar]: (input) => sourceControlSignIn.star(input),
++        [WS_METHODS.sourceControlStarred]: () => Effect.succeed({ starred: false }),
++        [WS_METHODS.sourceControlStar]: () => Effect.void,
+         [WS_METHODS.projectCloneStart]: (input) =>
+           projectCloneTracker.start(input, {
+             createProject: (project) =>
+diff --git a/apps/web/src/components/GitHubStarPrompt.tsx b/apps/web/src/components/GitHubStarPrompt.tsx
+index 7c2f05cd..5aeff2a2 100644
+--- a/apps/web/src/components/GitHubStarPrompt.tsx
++++ b/apps/web/src/components/GitHubStarPrompt.tsx
+@@ -289,8 +289,11 @@ async function starRepository(environmentId: EnvironmentId) {
+  * idle. Never asks once the prompt was dismissed in local storage, client settings, or any server,
+  * or once the environment's GitHub account starred the repo.
+  */
++const GITHUB_STAR_PROMPT_DISABLED: boolean = true;
++
+ export async function recordPromptSent(environmentId: EnvironmentId): Promise<void> {
+-  if (shownThisSession || promptCheckInFlight || isDismissedAnywhere()) return;
++  if (GITHUB_STAR_PROMPT_DISABLED || shownThisSession || promptCheckInFlight || isDismissedAnywhere())
++    return;
+   try {
+     const sent = (getLocalStorageItem(SENT_KEY, Schema.Number) ?? 0) + 1;
+     setLocalStorageItem(SENT_KEY, sent, Schema.Number);
+diff --git a/apps/web/src/components/settings/MobileAppSettingsRow.tsx b/apps/web/src/components/settings/MobileAppSettingsRow.tsx
+index e12908f0..6e12937c 100644
+--- a/apps/web/src/components/settings/MobileAppSettingsRow.tsx
++++ b/apps/web/src/components/settings/MobileAppSettingsRow.tsx
+@@ -22,10 +22,13 @@ const stores = [
+   },
+ ];
+ 
++const MOBILE_APP_PROMO_DISABLED: boolean = true;
++
+ export function MobileAppSettingsRow() {
+   const searchableSetting = useSearchableSetting();
+   const gt = useGT();
+   const m = useMessages();
++  if (MOBILE_APP_PROMO_DISABLED) return null;
+   return (
+     <SettingsRow
+       {...searchableSetting("mobile-app")}
+diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
+index c5ad8cc1..83db75b3 100644
+--- a/packages/contracts/src/settings.ts
++++ b/packages/contracts/src/settings.ts
+@@ -527,7 +527,7 @@ export const ClientSettingsSchema = Schema.Struct({
+     Schema.withDecodingDefault(Effect.succeed(null)),
+   ),
+   // Mirrors ServerSettings.githubStarPromptDismissed; synced directly rather than via UnifiedSettings.
+-  githubStarPromptDismissed: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
++  githubStarPromptDismissed: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+   persistComposerContextStrip: Schema.Boolean.pipe(
+     Schema.withDecodingDefault(Effect.succeed(false)),
+   ),
+@@ -1525,7 +1525,7 @@ export const ServerSettings = Schema.Struct({
+   /** Enabling the Device panel must not grant providers device control. */
+   enableDeviceSupport: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+   deviceOnboardingCompleted: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+-  githubStarPromptDismissed: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
++  githubStarPromptDismissed: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+   deviceHosts: SshDeviceHostConfigs.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+   easDeviceHosts: EasDeviceHostConfigs.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+   simlockDeviceHosts: SimlockDeviceHostConfigs.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+diff --git a/packages/shared/src/favicon.ts b/packages/shared/src/favicon.ts
+index 214214f8..83651085 100644
+--- a/packages/shared/src/favicon.ts
++++ b/packages/shared/src/favicon.ts
+@@ -71,8 +71,10 @@ export function toolActivityFaviconUrl(
+   );
+ }
+ 
++const EXTERNAL_FAVICON_PROXY_DISABLED: boolean = true;
++
+ export function faviconUrlForOrigin(rawUrl: string | null | undefined, size = 32): string | null {
+-  if (!rawUrl) return null;
++  if (EXTERNAL_FAVICON_PROXY_DISABLED || !rawUrl) return null;
+   try {
+     const url = new URL(rawUrl);
+     if (!url.hostname) return null;

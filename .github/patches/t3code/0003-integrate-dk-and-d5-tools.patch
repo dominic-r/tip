@@ -1,0 +1,85 @@
+From ba98645dfcfd6c16a8067c0b569263ff80163bee Mon Sep 17 00:00:00 2001
+From: Dominic R <dominic@sdko.org>
+Date: Sat, 5 Dec 2026 15:20:49 -0500
+Subject: [PATCH 03/14] integrate dk and d5 tools
+
+---
+ apps/server/src/git/GitManager.ts |  4 ++++
+ packages/shared/src/shell.ts      | 38 ++++++++++++++++++++++++++++++-
+ 2 files changed, 41 insertions(+), 1 deletion(-)
+
+diff --git a/apps/server/src/git/GitManager.ts b/apps/server/src/git/GitManager.ts
+index f1083708..d533d0f2 100644
+--- a/apps/server/src/git/GitManager.ts
++++ b/apps/server/src/git/GitManager.ts
+@@ -94,6 +94,7 @@ import { createdPullRequestKey } from "./linkCreatedPullRequest.ts";
+ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+ import { extractBranchNameFromRemoteRef } from "./remoteRefs.ts";
+ import { detachStackFrame } from "./detachStackFrame.ts";
++import { bootstrapD5WorktreeTools } from "@t3tools/shared/shell";
+ import * as ServerSettings from "../serverSettings.ts";
+ import { GitManagerServiceError } from "@t3tools/contracts";
+ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+@@ -1128,6 +1129,9 @@ export const make = Effect.gen(function* () {
+     if (input.newRefName && input.baseRefName) {
+       yield* shareBranchBase(input.cwd, input.newRefName);
+     }
++    yield* Effect.promise(() => bootstrapD5WorktreeTools(input.cwd, result.worktree.path)).pipe(
++      Effect.ignore,
++    );
+     return result;
+   });
+ 
+diff --git a/packages/shared/src/shell.ts b/packages/shared/src/shell.ts
+index 6e30a7d1..73d7ce6e 100644
+--- a/packages/shared/src/shell.ts
++++ b/packages/shared/src/shell.ts
+@@ -258,11 +258,47 @@ export function listExistingPosixCliDirs(
+   const home = trimNonEmpty(env.HOME);
+   return [
+     platform === "darwin" ? "/opt/homebrew/bin" : "/home/linuxbrew/.linuxbrew/bin",
++    "/run/current-system/sw/bin",
+     "/usr/local/bin",
+-    ...(home ? [`${home}/.local/bin`] : []),
++    ...(home
++      ? [
++          `${home}/.nix-profile/bin`,
++          `${home}/.local/bin`,
++          `${home}/.cache/d5-tools/bin`,
++          `${home}/bin`,
++        ]
++      : []),
+   ].filter(isDirectory);
+ }
+ 
++/**
++ * Best-effort bootstrap for d5/dk worktrees: propagates an untracked `.envrc` from the source
++ * checkout when absent and runs `direnv allow` if `direnv` is available on PATH.
++ */
++export async function bootstrapD5WorktreeTools(
++  sourceCwd: string,
++  worktreePath: string,
++): Promise<void> {
++  try {
++    const sourceEnvrc = NodePath.join(sourceCwd, ".envrc");
++    const targetEnvrc = NodePath.join(worktreePath, ".envrc");
++    if (!NodeFS.existsSync(targetEnvrc) && NodeFS.existsSync(sourceEnvrc)) {
++      NodeFS.copyFileSync(sourceEnvrc, targetEnvrc);
++    }
++    if (!NodeFS.existsSync(targetEnvrc)) return;
++    await new Promise<void>((resolve) => {
++      NodeChildProcess.execFile(
++        "direnv",
++        ["allow", worktreePath],
++        { cwd: worktreePath, timeout: 5_000 },
++        () => resolve(),
++      );
++    });
++  } catch {
++    // Best-effort: never fail worktree creation when direnv/dk is not installed.
++  }
++}
++
+ function envCaptureStart(name: string): string {
+   return `__T3CODE_ENV_${name}_START__`;
+ }

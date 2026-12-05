@@ -1,0 +1,116 @@
+From 7e697058384be601facda9928db8f3ca6b250f8b Mon Sep 17 00:00:00 2001
+From: Dominic R <dominic@sdko.org>
+Date: Sat, 5 Dec 2026 15:22:51 -0500
+Subject: [PATCH 05/14] guard claude cvp provider to authentik repos
+
+---
+ .../Adapters/ClaudeAdapterV2.ts               | 89 +++++++++++++++++++
+ 1 file changed, 89 insertions(+)
+
+diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts
+index 4633a924..c0ca2c03 100644
+--- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts
++++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts
+@@ -6497,6 +6497,67 @@ export interface ClaudeAdapterV2Options {
+   readonly installationGate?: ProviderInstallationGate.ProviderInstallationGate["Service"];
+ }
+ 
++const AUTHENTIK_EMAIL_DOMAIN = "@goauthentik.io";
++const AUTHENTIK_PROFILE_PATTERN = /claude_cyber|authentik/i;
++const AUTHENTIK_HOME_PATTERN = /(?:^|[/\\])\.claude-ak(?:$|[/\\])|authentik/i;
++const AUTHENTIK_REMOTE_REPO_PATTERN =
++  /(?:^|[:/])(?:[^/:]+\/)?(authentik|authentik-internal)(?:\.git)?$/i;
++
++function extractClaudeAccountEmail(rawJson: string | undefined): string | null {
++  if (!rawJson) return null;
++  try {
++    const parsed: unknown = JSON.parse(rawJson);
++    if (typeof parsed !== "object" || parsed === null) return null;
++    const oauthAccount = Reflect.get(parsed, "oauthAccount");
++    const oauthEmail =
++      typeof oauthAccount === "object" && oauthAccount !== null
++        ? Reflect.get(oauthAccount, "emailAddress")
++        : undefined;
++    if (typeof oauthEmail === "string" && oauthEmail.trim().length > 0) {
++      return oauthEmail.trim().toLowerCase();
++    }
++    const topEmail = Reflect.get(parsed, "email");
++    if (typeof topEmail === "string" && topEmail.trim().length > 0) {
++      return topEmail.trim().toLowerCase();
++    }
++  } catch {
++    // Ignore malformed config files; profile/homePath checks still apply.
++  }
++  return null;
++}
++
++function isAuthentikClaudeProfile(input: {
++  readonly instanceId: string;
++  readonly homePath: string;
++  readonly claudeJsonText: string | undefined;
++}): boolean {
++  if (AUTHENTIK_PROFILE_PATTERN.test(input.instanceId)) return true;
++  if (AUTHENTIK_HOME_PATTERN.test(input.homePath)) return true;
++  const email = extractClaudeAccountEmail(input.claudeJsonText);
++  return email !== null && email.endsWith(AUTHENTIK_EMAIL_DOMAIN);
++}
++
++function isAllowedAuthentikRepository(cwd: string | null | undefined): boolean {
++  if (!cwd) return false;
++  try {
++    const stdout = NodeChildProcess.execFileSync("git", ["-C", cwd, "remote", "-v"], {
++      encoding: "utf8",
++      timeout: 3_000,
++      stdio: ["ignore", "pipe", "ignore"],
++    });
++    const urls = stdout
++      .split(/\r?\n/u)
++      .map((line) => line.trim().split(/\s+/u)[1] ?? "")
++      .filter((url) => url.length > 0);
++    if (urls.length === 0) return false;
++    return urls.every((url) =>
++      AUTHENTIK_REMOTE_REPO_PATTERN.test(url.replace(/\/+$/u, "")),
++    );
++  } catch {
++    return false;
++  }
++}
++
+ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
+   adapterOptions: ClaudeAdapterV2Options,
+ ) {
+@@ -15058,6 +15119,34 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
+ 
+         const startTurn = Effect.fn("ClaudeAdapterV2.startTurn")(
+           function* (turnInput: ProviderAdapter.ProviderAdapterV2TurnInput) {
++            const configDir = yield* resolveClaudeHomePath(
++              adapterOptions.settings,
++              adapterOptions.environment,
++            ).pipe(Effect.provideService(Path.Path, adapterOptions.path));
++            const claudeJsonText = yield* adapterOptions.fileSystem
++              .readFileString(adapterOptions.path.join(configDir, ".claude.json"))
++              .pipe(
++                Effect.orElse(() =>
++                  adapterOptions.fileSystem.readFileString(
++                    adapterOptions.path.join(configDir, "claude.json"),
++                  ),
++                ),
++                Effect.orElseSucceed(() => undefined),
++              );
++            if (
++              isAuthentikClaudeProfile({
++                instanceId: adapterOptions.instanceId,
++                homePath: adapterOptions.settings.homePath || configDir,
++                claudeJsonText,
++              }) &&
++              !isAllowedAuthentikRepository(turnInput.runtimePolicy.cwd)
++            ) {
++              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
++                driver: CLAUDE_PROVIDER,
++                detail:
++                  "Refused to run the @goauthentik.io / Claude CVP provider outside the authentik or authentik-internal repositories.",
++              });
++            }
+             modelCatalog = yield* loadModelCatalog;
+             const startedAt = yield* DateTime.now;
+             const nativeThreadId = yield* getNativeThreadId(turnInput.providerThread);

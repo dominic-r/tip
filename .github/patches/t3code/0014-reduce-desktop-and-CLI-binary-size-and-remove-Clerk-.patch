@@ -1,0 +1,501 @@
+From 0f1f596c3d0169a3b2b579956cef837a06ffd462 Mon Sep 17 00:00:00 2001
+From: Dominic R <dominic@sdko.org>
+Date: Sat, 5 Dec 2026 15:37:56 -0500
+Subject: [PATCH 14/14] reduce desktop and CLI binary size and remove Clerk
+ runtime
+
+---
+ apps/desktop/src/app/DesktopClerk.ts          | 91 +------------------
+ apps/desktop/src/preload.ts                   |  3 -
+ .../web/src/components/device/deviceModels.ts | 36 ++------
+ apps/web/src/i18n/initializeI18n.ts           |  8 +-
+ apps/web/src/main.tsx                         | 30 +-----
+ scripts/build-cli-archive.ts                  |  1 +
+ scripts/build-desktop-artifact.ts             | 45 +++------
+ scripts/lib/cli-external-packages.ts          | 23 ++++-
+ scripts/lib/desktop-external-packages.ts      | 11 ++-
+ 9 files changed, 64 insertions(+), 184 deletions(-)
+
+diff --git a/apps/desktop/src/app/DesktopClerk.ts b/apps/desktop/src/app/DesktopClerk.ts
+index e84dea47..57a68f2a 100644
+--- a/apps/desktop/src/app/DesktopClerk.ts
++++ b/apps/desktop/src/app/DesktopClerk.ts
+@@ -1,12 +1,8 @@
+-import { createClerkBridge } from "@clerk/electron";
+ import * as NodeURL from "node:url";
+-import { storage } from "@clerk/electron/storage";
+ import * as Context from "effect/Context";
+ import * as Effect from "effect/Effect";
+ import * as Layer from "effect/Layer";
+ import * as Option from "effect/Option";
+-import * as Path from "effect/Path";
+-import * as Schema from "effect/Schema";
+ import * as Scope from "effect/Scope";
+ 
+ import { codexAuthDeliveryUrl, readCodexAuthHandoff } from "@t3tools/shared/codexAuthHandoff";
+@@ -16,7 +12,6 @@ import { providerAuthReturnUrl } from "@t3tools/shared/providerAuthReturnUrl";
+ import { promptLinkAppPath } from "@t3tools/shared/promptLinks";
+ import { readPairingAppLink } from "@t3tools/shared/remote";
+ import * as HostProcess from "@t3tools/shared/HostProcess";
+-import { clerkFrontendApiHostnameFromPublishableKey } from "@t3tools/shared/relayAuth";
+ import * as ElectronApp from "../electron/ElectronApp.ts";
+ import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
+ import * as ElectronWindow from "../electron/ElectronWindow.ts";
+@@ -24,34 +19,6 @@ import * as DesktopUserData from "./DesktopUserData.ts";
+ import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+ import * as DesktopWebLinks from "./DesktopWebLinks.ts";
+ 
+-declare const __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__: string | undefined;
+-
+-export class DesktopClerkBridgeInitializationError extends Schema.TaggedError<DesktopClerkBridgeInitializationError>()(
+-  "DesktopClerkBridgeInitializationError",
+-  {
+-    stateDir: Schema.String,
+-    isDevelopment: Schema.Boolean,
+-    cause: Schema.Defect(),
+-  },
+-) {
+-  override get message(): string {
+-    return `Failed to initialize the desktop Clerk bridge for state directory "${this.stateDir}" (development: ${this.isDevelopment}).`;
+-  }
+-}
+-
+-export class DesktopClerkBridgeCleanupError extends Schema.TaggedError<DesktopClerkBridgeCleanupError>()(
+-  "DesktopClerkBridgeCleanupError",
+-  {
+-    stateDir: Schema.String,
+-    isDevelopment: Schema.Boolean,
+-    cause: Schema.Defect(),
+-  },
+-) {
+-  override get message(): string {
+-    return `Failed to clean up the desktop Clerk bridge for state directory "${this.stateDir}" (development: ${this.isDevelopment}).`;
+-  }
+-}
+-
+ export class DesktopClerk extends Context.Service<
+   DesktopClerk,
+   {
+@@ -66,43 +33,13 @@ export class DesktopClerk extends Context.Service<
+   }
+ >()("@t3tools/desktop/app/DesktopClerk") {}
+ 
+-function resolveDesktopClerkFrontendApiHostname(
+-  publishableKey: string | undefined,
+-): string | undefined {
+-  const normalizedKey = publishableKey?.trim();
+-  if (!normalizedKey) return undefined;
+-
+-  try {
+-    return clerkFrontendApiHostnameFromPublishableKey(normalizedKey);
+-  } catch {
+-    return undefined;
+-  }
+-}
+-
+-export const desktopClerkFrontendApiHostname = resolveDesktopClerkFrontendApiHostname(
+-  typeof __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__ === "undefined"
+-    ? undefined
+-    : __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__,
+-);
+-
+-function createDesktopClerkBridge(tokenDirectory: string, isDevelopment: boolean) {
+-  return createClerkBridge({
+-    storage: storage({ path: tokenDirectory }),
+-    manageSingleInstanceLock: false,
+-    passkeys: true,
+-    renderer: {
+-      scheme: ElectronProtocol.getDesktopScheme(isDevelopment),
+-      host: ElectronProtocol.DESKTOP_HOST,
+-    },
+-  });
+-}
++export const desktopClerkFrontendApiHostname: string | undefined = undefined;
+ 
+ /** @public */
+ export const make = Effect.gen(function* () {
+   const environment = yield* DesktopEnvironment.DesktopEnvironment;
+   const electronApp = yield* ElectronApp.ElectronApp;
+   const shell = yield* ElectronShell.ElectronShell;
+-  const path = yield* Path.Path;
+ 
+   // Must not yield: the bridge registers a scheme Electron rejects once ready.
+   const userDataPath = yield* DesktopUserData.resolveUserDataPath(environment);
+@@ -136,32 +73,6 @@ export const make = Effect.gen(function* () {
+     if (handleOpenUrl(url)) event.preventDefault();
+   });
+ 
+-  yield* Effect.acquireRelease(
+-    Effect.try({
+-      try: () =>
+-        createDesktopClerkBridge(
+-          path.resolve(environment.stateDir, "clerk"),
+-          environment.isDevelopment,
+-        ),
+-      catch: (cause) =>
+-        new DesktopClerkBridgeInitializationError({
+-          stateDir: environment.stateDir,
+-          isDevelopment: environment.isDevelopment,
+-          cause,
+-        }),
+-    }),
+-    (bridge) =>
+-      Effect.try({
+-        try: () => bridge.cleanup(),
+-        catch: (cause) =>
+-          new DesktopClerkBridgeCleanupError({
+-            stateDir: environment.stateDir,
+-            isDevelopment: environment.isDevelopment,
+-            cause,
+-          }),
+-      }).pipe(Effect.orDie),
+-  );
+-
+   return DesktopClerk.of({
+     configure: Effect.gen(function* () {
+       const electronApp = yield* ElectronApp.ElectronApp;
+diff --git a/apps/desktop/src/preload.ts b/apps/desktop/src/preload.ts
+index 7f21dfbc..adbef597 100644
+--- a/apps/desktop/src/preload.ts
++++ b/apps/desktop/src/preload.ts
+@@ -8,7 +8,6 @@ import type {
+   DesktopPreviewTabState,
+   DesktopSnapShotEvent,
+ } from "@t3tools/contracts";
+-import { exposeClerkBridge } from "@clerk/electron/preload";
+ import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
+ 
+ import * as IpcChannels from "./ipc/channels.ts";
+@@ -31,8 +30,6 @@ function isSnapShotEvent(value: unknown): value is DesktopSnapShotEvent {
+   );
+ }
+ 
+-exposeClerkBridge({ passkeys: true });
+-
+ // Runs before any app script reads localStorage. See DesktopLegacyLocalStorage.
+ try {
+   const legacyItems: unknown = ipcRenderer.sendSync(IpcChannels.TAKE_LEGACY_LOCAL_STORAGE_CHANNEL);
+diff --git a/apps/web/src/components/device/deviceModels.ts b/apps/web/src/components/device/deviceModels.ts
+index c1616d9f..93c9f2b8 100644
+--- a/apps/web/src/components/device/deviceModels.ts
++++ b/apps/web/src/components/device/deviceModels.ts
+@@ -1,36 +1,16 @@
+-import {
+-  resolveDeviceModelId,
+-  type DeviceAccessorySource,
+-  type DeviceModelSource,
++import type {
++  DeviceAccessorySource,
++  DeviceModelSource,
+ } from "@t3tools/client-runtime/device/model";
+ import type { DevicePlatform } from "@t3tools/contracts";
+-import iphoneDuo from "./models/iphone-duo.glb?url";
+-import iphone18Pro from "./models/iphone-18-pro.glb?url";
+-import iphone18ProMax from "./models/iphone-18-pro-max.glb?url";
+-import magicKeyboard from "./models/ipad-pro-13-m5-magic-keyboard.glb?url";
+-import ipadPro13M5 from "./models/ipad-pro-13-m5.glb?url";
+ 
+-const models: Record<DeviceModelSource["id"], DeviceModelSource> = {
+-  "iphone-duo": { id: "iphone-duo", url: iphoneDuo },
+-  "iphone-18-pro": { id: "iphone-18-pro", url: iphone18Pro },
+-  "iphone-18-pro-max": { id: "iphone-18-pro-max", url: iphone18ProMax },
+-  "ipad-pro-13-m5": { id: "ipad-pro-13-m5", url: ipadPro13M5 },
+-};
+-
+-export function deviceModel(platform: DevicePlatform, name: string): DeviceModelSource | null {
+-  const id = resolveDeviceModelId(platform, name);
+-  return id ? models[id] : null;
++export function deviceModel(_platform: DevicePlatform, _name: string): DeviceModelSource | null {
++  return null;
+ }
+ 
+-const keyboard: DeviceAccessorySource = {
+-  id: "ipad-pro-13-m5-magic-keyboard",
+-  modelId: "ipad-pro-13-m5",
+-  url: magicKeyboard,
+-};
+-
+ export function deviceKeyboard(
+-  platform: DevicePlatform,
+-  name: string,
++  _platform: DevicePlatform,
++  _name: string,
+ ): DeviceAccessorySource | null {
+-  return resolveDeviceModelId(platform, name) === keyboard.modelId ? keyboard : null;
++  return null;
+ }
+diff --git a/apps/web/src/i18n/initializeI18n.ts b/apps/web/src/i18n/initializeI18n.ts
+index 51ba395f..36c11b26 100644
+--- a/apps/web/src/i18n/initializeI18n.ts
++++ b/apps/web/src/i18n/initializeI18n.ts
+@@ -2,11 +2,9 @@ import { initializeGT } from "gt-react";
+ 
+ import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "./locales";
+ 
+-// English is the source text, so it never loads a chunk.
+-async function loadTranslations(locale: string): Promise<unknown> {
+-  if (locale === DEFAULT_LOCALE) return {};
+-  const module: { default: unknown } = await import(`./translations/${locale}.json`);
+-  return module.default;
++// English is the source text, so non-English translation chunks are omitted.
++async function loadTranslations(_locale: string): Promise<unknown> {
++  return {};
+ }
+ 
+ /** Sets up GT's singletons. `<I18nProvider>` names the locale and GT loads its catalog. */
+diff --git a/apps/web/src/main.tsx b/apps/web/src/main.tsx
+index 2640ca1e..fb79118a 100644
+--- a/apps/web/src/main.tsx
++++ b/apps/web/src/main.tsx
+@@ -5,8 +5,6 @@ import "@fontsource-variable/inter";
+ import "./index.css";
+ 
+ import { trackKeyboardLayout } from "./keyboardLayout";
+-import { hasCloudPublicConfig } from "./cloud/publicConfig";
+-import { isElectron } from "./env";
+ import { startAppServices } from "./appInit";
+ import { AppRoot } from "./AppRoot";
+ import { whenLocaleReady } from "./i18n/runtime";
+@@ -17,34 +15,16 @@ import.meta.hot?.dispose(stopTrackingKeyboardLayout);
+ 
+ const router = startAppServices();
+ 
+-const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
+-
+ const app = <AppRoot router={router} />;
+ 
+-// Split by runtime to keep Clerk out of local startup and clerk-js out of browser builds.
+-const managedAuthShellModule =
+-  clerkPublishableKey && hasCloudPublicConfig()
+-    ? isElectron
+-      ? import("./components/clerk/ElectronManagedAuthShell")
+-      : import("./components/clerk/BrowserManagedAuthShell")
+-    : null;
+-
+-export const startup = Promise.all([
+-  managedAuthShellModule?.then((module) => module.default) ?? null,
+-  // Chained so settings have usually hydrated; English resolves without a chunk load.
+-  router.load().then(whenLocaleReady),
+-])
+-  .then(([ManagedAuthShell]) => {
++export const startup = router
++  .load()
++  .then(whenLocaleReady)
++  .then(() => {
+     // Route chunk failures resolve router.load() and surface later through the error boundary.
+     if (chunkLoadState.reloadScheduled) return;
+     ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+-      <React.StrictMode>
+-        {ManagedAuthShell && clerkPublishableKey ? (
+-          <ManagedAuthShell publishableKey={clerkPublishableKey}>{app}</ManagedAuthShell>
+-        ) : (
+-          app
+-        )}
+-      </React.StrictMode>,
++      <React.StrictMode>{app}</React.StrictMode>,
+     );
+   })
+   .catch((error: unknown) => {
+diff --git a/scripts/build-cli-archive.ts b/scripts/build-cli-archive.ts
+index d55d8799..51994702 100644
+--- a/scripts/build-cli-archive.ts
++++ b/scripts/build-cli-archive.ts
+@@ -220,6 +220,7 @@ const stageRuntimeExternals = Effect.fn("stageRuntimeExternals")(function* (inpu
+     "node_modules/.modules.yaml",
+     "node_modules/.pnpm-workspace-state-v1.json",
+     "node_modules/.bin",
++    "node_modules/playwright-core/lib/vite",
+     ...foreignPrebuilds.map((entry) => `node_modules/node-pty/prebuilds/${entry}`),
+   ]) {
+     yield* fs.remove(path.join(input.stageDir, entry), { recursive: true, force: true });
+diff --git a/scripts/build-desktop-artifact.ts b/scripts/build-desktop-artifact.ts
+index abc86543..957706b2 100644
+--- a/scripts/build-desktop-artifact.ts
++++ b/scripts/build-desktop-artifact.ts
+@@ -40,7 +40,6 @@ import {
+   findInlinedExternalPackages,
+   selectCliRuntimeExternalDependencies,
+ } from "./lib/cli-external-packages.ts";
+-import { loadRepoEnv } from "./lib/public-config.ts";
+ import { selectDesktopRuntimeExternalDependencies } from "./lib/desktop-external-packages.ts";
+ import { resolveCatalogDependencies } from "./lib/resolve-catalog.ts";
+ import { resolveTaggedSourceVersion } from "./lib/tagged-source-version.ts";
+@@ -993,6 +992,16 @@ export const DESKTOP_FILE_EXCLUSIONS = [
+   "!**/node_modules/@anthropic-ai/claude-agent-sdk-*/**/*",
+   "!**/*.map",
+   "!**/*.d.cts",
++  "!**/node_modules/**/*.d.ts",
++  "!**/node_modules/**/*.d.mts",
++  "!**/node_modules/**/README*",
++  "!**/node_modules/**/CHANGELOG*",
++  "!**/node_modules/**/HISTORY*",
++  "!**/node_modules/**/docs/**/*",
++  "!**/node_modules/**/test/**/*",
++  "!**/node_modules/**/tests/**/*",
++  "!**/node_modules/**/__tests__/**/*",
++  "!**/node_modules/playwright-core/lib/vite/**/*",
+   "!apps/desktop/resources/browser-secret",
+   "!apps/desktop/resources/browser-secret/**/*",
+   "!apps/desktop/prod-resources/browser-secret",
+@@ -1094,10 +1103,6 @@ export const WSL_RUNTIME_EXTRA_RESOURCES = [
+   WSL_RUNTIME_ARCHIVE_HASH_EXTRA_RESOURCE,
+ ] as const;
+ export const DESKTOP_EXTRA_RESOURCES = [
+-  {
+-    from: "apps/desktop/prod-resources/cursor-sdk",
+-    to: "node_modules/@cursor",
+-  },
+   {
+     from: "apps/desktop/prod-resources/resource-monitor",
+     to: "resource-monitor",
+@@ -1559,7 +1564,7 @@ const stageKeyringNativeBinaries = Effect.fn("stageKeyringNativeBinaries")(funct
+ });
+ 
+ // Stage pnpm-nested Clerk binaries beside index.js so the loader finds them and electron-builder unpacks them.
+-const stageClerkPasskeyNativeBinaries = Effect.fn("stageClerkPasskeyNativeBinaries")(function* (
++export const stageClerkPasskeyNativeBinaries = Effect.fn("stageClerkPasskeyNativeBinaries")(function* (
+   stageAppDir: string,
+   platform: typeof BuildPlatform.Type,
+   arch: typeof BuildArch.Type,
+@@ -2829,6 +2834,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
+     appId: DESKTOP_APP_ID,
+     productName: resolveDesktopProductName(version),
+     artifactName: "T3-Code-${version}-${arch}.${ext}",
++    compression: "maximum",
+     electronLanguages: [...DESKTOP_ELECTRON_LANGUAGES],
+     // runAsNode stays on: the app starts its server, helpers and the `t3` shim by running this
+     // binary as Node, and that mode still accepts inspector flags.
+@@ -2853,10 +2859,9 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
+       ? { asar: { smartUnpack: false }, asarUnpack: [WINDOWS_NATIVE_ASAR_UNPACK_GLOB] }
+       : {
+           asarUnpack: [
+-            "**/node_modules/@transcribe-cpp/**/*.{dylib,so,so.*}",
+             // Independent ZIP entries let the Mac updater reuse these assets across ASAR changes.
+             ...(platform === "mac"
+-              ? ["apps/server/dist/client/assets/*.{otf,ttf,woff,woff2,glb}"]
++              ? ["apps/server/dist/client/assets/*.{otf,ttf,woff,woff2}"]
+               : []),
+           ],
+         }),
+@@ -2864,7 +2869,6 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
+       ...DESKTOP_EXTRA_RESOURCES,
+       ...(platform === "linux" ? LINUX_CAPTURE_EXTRA_RESOURCES : []),
+       ...(platform === "linux" ? LINUX_BROWSER_SECRET_EXTRA_RESOURCES : []),
+-      ...(platform === "mac" ? MAC_APPLE_SPEECH_EXTRA_RESOURCES : []),
+       ...(platform === "win" ? WINDOWS_SERVER_EXTRA_RESOURCES : []),
+       ...(platform === "win" && wslRuntimeBundled ? WSL_RUNTIME_EXTRA_RESOURCES : []),
+     ],
+@@ -4011,13 +4015,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+     arch: options.arch,
+     verbose: options.verbose,
+   });
+-  yield* stageAppleSpeech({
+-    repoRoot,
+-    stageResourcesDir,
+-    platform: options.platform,
+-    arch: options.arch,
+-    verbose: options.verbose,
+-  });
+ 
+   yield* assertPlatformBuildResources(
+     options.platform,
+@@ -4034,13 +4031,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+   const stageProdResourcesDir = path.join(stageAppDir, "apps/desktop/prod-resources");
+   yield* fs.copy(stageResourcesDir, stageProdResourcesDir);
+ 
+-  const configuredMacPasskeySigning =
+-    options.platform === "mac" && options.signed
+-      ? yield* Effect.try({
+-          try: () => resolveMacPasskeySigningConfiguration(loadRepoEnv({ repoRoot })),
+-          catch: MacPasskeySigningConfigurationResolutionError.fromCause,
+-        })
+-      : undefined;
++  const configuredMacPasskeySigning: MacPasskeySigningConfiguration | undefined = undefined;
+   const macPasskeySigning = configuredMacPasskeySigning
+     ? {
+         ...configuredMacPasskeySigning,
+@@ -4156,7 +4147,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+     }),
+     { label: "vp install --prod", verbose: options.verbose },
+   );
+-  yield* stageClerkPasskeyNativeBinaries(stageAppDir, options.platform, options.arch);
+   yield* stageKeyringNativeBinaries(stageAppDir, options.platform, options.arch);
+ 
+   if (options.platform === "win" && windowsServerAsarPath) {
+@@ -4175,13 +4165,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+       verbose: options.verbose,
+     });
+   }
+-  yield* stageCursorSdkPlatformPackages(
+-    path.join(
+-      options.platform === "win" ? path.join(stageRoot, "server") : stageAppDir,
+-      "node_modules",
+-    ),
+-    path.join(stageProdResourcesDir, "cursor-sdk"),
+-  );
+   if (
+     options.wslRuntime !== undefined &&
+     bundlesWslRuntime({ platform: options.platform, runtimeArchivePath: options.wslRuntime })
+diff --git a/scripts/lib/cli-external-packages.ts b/scripts/lib/cli-external-packages.ts
+index b3df9979..3c4f296c 100644
+--- a/scripts/lib/cli-external-packages.ts
++++ b/scripts/lib/cli-external-packages.ts
+@@ -51,11 +51,32 @@ export function shouldBundleCliDependency(id: string): boolean {
+   return !isExternalCliDependency(id);
+ }
+ 
++const DISABLED_STAGED_CLI_EXTERNAL_PREFIXES = [
++  "@cursor/sdk",
++  "transcribe-cpp",
++  "@transcribe-cpp/",
++  "koffi",
++  "@koromix/",
++  "@clerk/electron-passkeys",
++  "@bufbuild/protobuf",
++  "@connectrpc/",
++  "@statsig/",
++  "@fastify/busboy",
++] as const;
++
++function isDisabledStagedCliDependency(id: string): boolean {
++  return DISABLED_STAGED_CLI_EXTERNAL_PREFIXES.some(
++    (prefix) => id === prefix || id.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`),
++  );
++}
++
+ export function selectCliRuntimeExternalDependencies(
+   dependencies: Readonly<Record<string, string>>,
+ ): Record<string, string> {
+   return Object.fromEntries(
+-    Object.entries(dependencies).filter(([name]) => isRuntimeExternalCliDependency(name)),
++    Object.entries(dependencies).filter(
++      ([name]) => isRuntimeExternalCliDependency(name) && !isDisabledStagedCliDependency(name),
++    ),
+   );
+ }
+ 
+diff --git a/scripts/lib/desktop-external-packages.ts b/scripts/lib/desktop-external-packages.ts
+index 68af7f32..33478626 100644
+--- a/scripts/lib/desktop-external-packages.ts
++++ b/scripts/lib/desktop-external-packages.ts
+@@ -14,10 +14,19 @@ export function isDesktopRuntimeExternalDependency(id: string): boolean {
+   return DESKTOP_RUNTIME_EXTERNAL_PREFIXES.some((prefix) => id.startsWith(prefix));
+ }
+ 
++const DISABLED_STAGED_DESKTOP_EXTERNAL_PREFIXES = [
++  "@clerk/electron-passkeys",
++  "electron-webauthn",
++] as const;
++
+ export function selectDesktopRuntimeExternalDependencies(
+   dependencies: Readonly<Record<string, string>>,
+ ): Record<string, string> {
+   return Object.fromEntries(
+-    Object.entries(dependencies).filter(([name]) => isDesktopRuntimeExternalDependency(name)),
++    Object.entries(dependencies).filter(
++      ([name]) =>
++        isDesktopRuntimeExternalDependency(name) &&
++        !DISABLED_STAGED_DESKTOP_EXTERNAL_PREFIXES.some((prefix) => name.startsWith(prefix)),
++    ),
+   );
+ }

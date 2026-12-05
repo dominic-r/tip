@@ -1,0 +1,131 @@
+From 9aac507cbb40cc90e1f2003657f984d3958eeb9a Mon Sep 17 00:00:00 2001
+From: Dominic R <dominic@sdko.org>
+Date: Sat, 5 Dec 2026 15:27:50 -0500
+Subject: [PATCH 10/14] disable unused subsystems while keeping scheduled tasks
+
+---
+ apps/server/src/mcp/McpHttpServer.ts               | 12 ++++--------
+ apps/server/src/mcp/toolkits/pullRequests/tools.ts |  6 ++++--
+ apps/server/src/triage/TriageService.ts            |  6 ++++++
+ apps/web/src/components/mcp/mcpApps.ts             |  4 +++-
+ 4 files changed, 17 insertions(+), 11 deletions(-)
+
+diff --git a/apps/server/src/mcp/McpHttpServer.ts b/apps/server/src/mcp/McpHttpServer.ts
+index 9e767395..ed9c4a25 100644
+--- a/apps/server/src/mcp/McpHttpServer.ts
++++ b/apps/server/src/mcp/McpHttpServer.ts
+@@ -1546,7 +1546,7 @@ export const layerOrchestratorToolkit = toolkitRegistration(
+ ).pipe(Layer.provide(OrchestratorMcpService.layer), Layer.provide(ThreadMetadataMcpService.layer));
+ 
+ export const layerThreadToolkit = toolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
+-const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandlers.layer);
++export const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandlers.layer);
+ 
+ export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHandlers.layer);
+ 
+@@ -1565,14 +1565,14 @@ const layerEnvironmentToolkit = toolkitRegistration(
+   EnvironmentHandlers.layer,
+ ).pipe(Layer.provide(ThreadCommandExecutor.layer));
+ 
+-const layerThemeToolkit = toolkitRegistration(ThemeToolkit, ThemeHandlers.layer).pipe(
++export const layerThemeToolkit = toolkitRegistration(ThemeToolkit, ThemeHandlers.layer).pipe(
+   Layer.provide(ThreadCommandExecutor.layer),
+ );
+ 
+ export const layerProjectRegistration = toolkitRegistration(ProjectToolkit, ProjectHandlers.layer);
+ 
+ // Reports may name any tool this server advertises, read when a report arrives.
+-const layerFeedbackToolkit = toolkitRegistration(FeedbackToolkit, FeedbackHandlers.layer).pipe(
++export const layerFeedbackToolkit = toolkitRegistration(FeedbackToolkit, FeedbackHandlers.layer).pipe(
+   Layer.provide(
+     Layer.unwrap(
+       Effect.map(McpServer.McpServer, (server) =>
+@@ -1638,22 +1638,18 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
+     registrations,
+   }).pipe(Layer.provide(layerMcpAuthMiddleware));
+ 
+-/** Every tool the T3 MCP server advertises. AgentContextBudget.test.ts measures this set. */
++/** Every tool the T3 MCP server advertises. Unused toolkits (workflow, feedback, theme, device) are disabled. */
+ export const layerTools = Layer.mergeAll(
+   layerPreviewToolkit,
+   layerOrchestratorToolkit,
+   layerThreadToolkit,
+-  layerWorkflowToolkit,
+   layerAttachmentToolkit,
+   layerProjectRegistration,
+-  layerFeedbackToolkit,
+   layerEnvironmentToolkit,
+-  layerThemeToolkit,
+   layerPreviewControlsRegistration,
+   layerWorktreeToolkitRegistration,
+   layerPullRequestsToolkit,
+   layerIssuesToolkit,
+-  layerDeviceToolkit,
+   layerHtmlToolkit,
+   layerMessageToolkit,
+ );
+diff --git a/apps/server/src/mcp/toolkits/pullRequests/tools.ts b/apps/server/src/mcp/toolkits/pullRequests/tools.ts
+index c199f620..0fbe22e3 100644
+--- a/apps/server/src/mcp/toolkits/pullRequests/tools.ts
++++ b/apps/server/src/mcp/toolkits/pullRequests/tools.ts
+@@ -499,7 +499,8 @@ const WritePullRequestGuidesTool = Tool.make("write_pull_request_guides", {
+   .annotate(Tool.Readonly, false)
+   .annotate(Tool.Destructive, false)
+   .annotate(Tool.Idempotent, false)
+-  .annotate(Tool.OpenWorld, true);
++  .annotate(Tool.OpenWorld, true)
++  .annotate(McpSchema.EnabledWhen, () => false);
+ 
+ const ReadPullRequestGuideTool = Tool.make("read_pull_request_guide", {
+   description:
+@@ -516,7 +517,8 @@ const ReadPullRequestGuideTool = Tool.make("read_pull_request_guide", {
+   .annotate(Tool.Readonly, true)
+   .annotate(Tool.Destructive, false)
+   .annotate(Tool.Idempotent, true)
+-  .annotate(Tool.OpenWorld, true);
++  .annotate(Tool.OpenWorld, true)
++  .annotate(McpSchema.EnabledWhen, () => false);
+ 
+ export const ThreadPullRequestInput = Schema.Struct({
+   environmentId: OrchestratorMcpEnvironmentTarget,
+diff --git a/apps/server/src/triage/TriageService.ts b/apps/server/src/triage/TriageService.ts
+index 14d12c0a..0cce4515 100644
+--- a/apps/server/src/triage/TriageService.ts
++++ b/apps/server/src/triage/TriageService.ts
+@@ -185,8 +185,14 @@ const make = Effect.gen(function* () {
+     return { _tag: "cloning", directory, serverVersion, ...source } as const;
+   });
+ 
++  const TRIAGE_DISABLED: boolean = true;
+   const prepare: TriageService["Service"]["prepare"] = Effect.fn("TriageService.prepare")(
+     function* (input) {
++      if (TRIAGE_DISABLED) {
++        return yield* new ServerPrepareTriageError({
++          message: "Upstream triage is disabled in this build.",
++        });
++      }
+       const sourceClone = yield* startSourceClone().pipe(
+         Effect.catch((error) =>
+           Effect.succeed<TriageSourceClone>({
+diff --git a/apps/web/src/components/mcp/mcpApps.ts b/apps/web/src/components/mcp/mcpApps.ts
+index 91c39817..7407d48d 100644
+--- a/apps/web/src/components/mcp/mcpApps.ts
++++ b/apps/web/src/components/mcp/mcpApps.ts
+@@ -47,7 +47,7 @@ export interface McpApp {
+ 
+ const encoded = encodeURIComponent;
+ 
+-export const MCP_APPS: readonly McpApp[] = [
++const ALL_MCP_APPS: readonly McpApp[] = [
+   {
+     id: "poke",
+     name: "Poke",
+@@ -180,6 +180,8 @@ export const MCP_APPS: readonly McpApp[] = [
+   },
+ ];
+ 
++export const MCP_APPS: readonly McpApp[] = ALL_MCP_APPS.map((app) => ({ ...app, hidden: true }));
++
+ /** The "Something else…" choice: the URL and general steps only. */
+ export const OTHER_MCP_APP_STEPS = [msg("Add a remote MCP server with OAuth.")] as const;
+ 

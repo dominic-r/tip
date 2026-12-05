@@ -1,0 +1,101 @@
+From 8eb4322ae9a411ea2b1b464d8fbed1ae2eed546e Mon Sep 17 00:00:00 2001
+From: Dominic R <dominic@sdko.org>
+Date: Sat, 5 Dec 2026 15:24:22 -0500
+Subject: [PATCH 07/14] disable unused providers and remote acp registry
+
+---
+ apps/server/src/provider/builtInDrivers.ts    | 34 +++++--------------
+ .../src/server/AcpRegistrySupport.ts          |  9 ++++-
+ 2 files changed, 16 insertions(+), 27 deletions(-)
+
+diff --git a/apps/server/src/provider/builtInDrivers.ts b/apps/server/src/provider/builtInDrivers.ts
+index 448c563b..fdf96f2c 100644
+--- a/apps/server/src/provider/builtInDrivers.ts
++++ b/apps/server/src/provider/builtInDrivers.ts
+@@ -5,16 +5,16 @@ import {
+ import { AntigravityDriver, type AntigravityDriverEnv } from "./Drivers/AntigravityDriver.ts";
+ import { ClaudeDriver, type ClaudeDriverEnv } from "./Drivers/ClaudeDriver.ts";
+ import { CodexDriver, type CodexDriverEnv } from "./Drivers/CodexDriver.ts";
+-import { CursorDriver, type CursorDriverEnv } from "@t3tools/provider-cursor/server";
+-import { FxDriver, type FxDriverEnv } from "@t3tools/provider-fx/server";
+-import { OpenCodeDriver, type OpenCodeDriverEnv } from "@t3tools/provider-opencode/server";
+-import { MuseDriver, type MuseDriverEnv } from "@t3tools/provider-muse/server";
+-import { PiDriver, type PiDriverEnv } from "@t3tools/provider-pi/server";
++import type { CursorDriverEnv } from "@t3tools/provider-cursor/server";
++import type { FxDriverEnv } from "@t3tools/provider-fx/server";
++import type { OpenCodeDriverEnv } from "@t3tools/provider-opencode/server";
++import type { MuseDriverEnv } from "@t3tools/provider-muse/server";
++import type { PiDriverEnv } from "@t3tools/provider-pi/server";
+ import type {
+   AnyProviderDriver,
+   ProviderUsageReaderEnv,
+ } from "@t3tools/provider-core/server/driver";
+-import { KiroDriver, type KiroDriverEnv } from "@t3tools/provider-kiro/server";
++import type { KiroDriverEnv } from "@t3tools/provider-kiro/server";
+ 
+ export type BuiltInDriversEnv =
+   | AcpRegistryDriverEnv
+@@ -31,34 +31,16 @@ export type BuiltInDriversEnv =
+ export const BUILT_IN_DRIVERS: ReadonlyArray<AnyProviderDriver<BuiltInDriversEnv>> = [
+   CodexDriver,
+   ClaudeDriver,
+-  CursorDriver,
+-  FxDriver,
+-  OpenCodeDriver,
+   AntigravityDriver,
+-  KiroDriver,
+-  PiDriver,
+-  MuseDriver,
+   AcpRegistryDriver,
+ ];
+ 
+ export type BuiltInUsageReadersEnv =
+   | ProviderUsageReaderEnv<typeof ClaudeDriver>
+   | ProviderUsageReaderEnv<typeof CodexDriver>
+-  | ProviderUsageReaderEnv<typeof OpenCodeDriver>
+-  | ProviderUsageReaderEnv<typeof AntigravityDriver>
+-  | ProviderUsageReaderEnv<typeof CursorDriver>
+-  | ProviderUsageReaderEnv<typeof PiDriver>
+-  | ProviderUsageReaderEnv<typeof MuseDriver>;
++  | ProviderUsageReaderEnv<typeof AntigravityDriver>;
+ 
+ /** Order matters: aggregation keeps the first duplicate record. */
+ export const BUILT_IN_USAGE_DRIVERS: ReadonlyArray<
+   AnyProviderDriver<BuiltInDriversEnv, BuiltInUsageReadersEnv>
+-> = [
+-  ClaudeDriver,
+-  CodexDriver,
+-  PiDriver,
+-  OpenCodeDriver,
+-  MuseDriver,
+-  AntigravityDriver,
+-  CursorDriver,
+-];
++> = [ClaudeDriver, CodexDriver, AntigravityDriver];
+diff --git a/packages/provider-acp-registry/src/server/AcpRegistrySupport.ts b/packages/provider-acp-registry/src/server/AcpRegistrySupport.ts
+index 2614e956..b7e8df5d 100644
+--- a/packages/provider-acp-registry/src/server/AcpRegistrySupport.ts
++++ b/packages/provider-acp-registry/src/server/AcpRegistrySupport.ts
+@@ -50,7 +50,8 @@ import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStr
+ import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+ import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+ 
+-const ACP_REGISTRY_URL = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
++const ACP_REGISTRY_URL = "";
++const REMOTE_ACP_REGISTRY_DISABLED: boolean = true;
+ 
+ const MAX_REGISTRY_BYTES = 1024 * 1024;
+ const MAX_ARCHIVE_BYTES = 1024 * 1024 * 1024;
+@@ -958,6 +959,12 @@ export const makeAcpRegistryCatalog = Effect.fn("AcpRegistryCatalog.make")(funct
+     );
+ 
+   const fetchRegistry = Effect.fn("AcpRegistryCatalog.fetchRegistry")(function* () {
++    if (REMOTE_ACP_REGISTRY_DISABLED) {
++      return yield* new AcpRegistryError({
++        reason: "registry_unavailable",
++        detail: "Remote ACP Registry is disabled in this build; use local ACP binaries.",
++      });
++    }
+     yield* assertHttpsUrl(registryUrl, "ACP Registry index URL must use HTTPS.");
+     const response = yield* httpClient.execute(HttpClientRequest.get(registryUrl)).pipe(
+       Effect.flatMap(HttpClientResponse.filterStatusOk),

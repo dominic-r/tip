@@ -1,0 +1,124 @@
+From f04103297d3f7aa792e693d7f4c051e8c62d8934 Mon Sep 17 00:00:00 2001
+From: Dominic R <dominic@sdko.org>
+Date: Sat, 5 Dec 2026 15:29:30 -0500
+Subject: [PATCH 12/14] allow interrupt-and-send for non-steering interruptible
+ providers
+
+---
+ .../src/orchestration-v2/CommandPolicy.ts     | 23 ++++++-----
+ .../src/orchestration-v2/Orchestrator.ts      | 38 +++++++++++++++++++
+ .../src/state/threadWorkflows.ts              |  3 +-
+ 3 files changed, 54 insertions(+), 10 deletions(-)
+
+diff --git a/apps/server/src/orchestration-v2/CommandPolicy.ts b/apps/server/src/orchestration-v2/CommandPolicy.ts
+index 1319083c..4945a09b 100644
+--- a/apps/server/src/orchestration-v2/CommandPolicy.ts
++++ b/apps/server/src/orchestration-v2/CommandPolicy.ts
+@@ -109,15 +109,16 @@ export function resolveMessageDispatch(
+     "dispatchMode" | "deliveryIntent" | "text" | "attachments"
+   >,
+ ): MessageDispatchMode {
+-  const mode = resolveMessageDispatchIntent(
++  const requested = resolveDeliveryIntent(projection, message.dispatchMode, message.deliveryIntent);
++  // A provider runs a steered command in place of the turn's task, so commands wait.
++  if (requested.type === "steer_active" && isSlashCommand(message)) {
++    return { type: "queue_after_active" };
++  }
++  return resolveMessageDispatchIntent(
+     projection,
+     message.dispatchMode,
+     message.deliveryIntent,
+   );
+-  // A provider runs a steered command in place of the turn's task, so commands wait.
+-  return mode.type === "steer_active" && isSlashCommand(message)
+-    ? { type: "queue_after_active" }
+-    : mode;
+ }
+ 
+ /** How a message joins active work when it is free to steer. */
+@@ -134,14 +135,18 @@ export function resolveMessageDispatchIntent(
+   if (targetMessage !== undefined && isNativeMaintenanceCommand(targetMessage)) {
+     return { type: "queue_after_active" };
+   }
+-  // A provider that can neither steer nor restart its turn takes the message after the turn.
++  // A provider that cannot steer natively but can interrupt and queue stops the running turn
++  // and dispatches the new message next via Orchestrator's restart_active path.
+   const turns =
+     target === undefined || !isActiveRun(target)
+       ? undefined
+       : providerTurnCapabilities(projection, target);
+-  return turns !== undefined && !turns.supportsActiveSteering && providerSwitchWaitsForTurn(turns)
+-    ? { type: "queue_after_active" }
+-    : mode;
++  if (turns !== undefined && !turns.supportsActiveSteering && providerSwitchWaitsForTurn(turns)) {
++    return target?.status === "running" && turns.supportsInterrupt
++      ? { type: "restart_active", targetRunId: mode.targetRunId }
++      : { type: "queue_after_active" };
++  }
++  return mode;
+ }
+ 
+ /** A run that still owns the thread's provider turn. */
+diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
+index 964b4d36..80f26176 100644
+--- a/apps/server/src/orchestration-v2/Orchestrator.ts
++++ b/apps/server/src/orchestration-v2/Orchestrator.ts
+@@ -13045,6 +13045,44 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+         now,
+       });
+     }
++    if (target !== undefined) {
++      const targetAdapter = yield* providerAdapters
++        .get(target.providerInstanceId)
++        .pipe(mapDispatchError(command));
++      const targetCapabilities = yield* targetAdapter
++        .getCapabilities()
++        .pipe(mapDispatchError(command));
++      if (
++        !targetCapabilities.turns.supportsActiveSteering &&
++        !targetCapabilities.turns.supportsSteeringByInterruptRestart &&
++        targetCapabilities.turns.supportsInterrupt &&
++        targetCapabilities.turns.supportsQueuedMessages
++      ) {
++        yield* ensureSteeringMessage(command, queuedMessage);
++        const stops =
++          target.status === "running" &&
++          !(yield* stopReachedRun(command, command.threadId, target.id));
++        yield* emitEvent({
++          type: "run.updated",
++          threadId: command.threadId,
++          runId: queuedRun.id,
++          nodeId: queuedRootNode.id,
++          providerInstanceId: queuedRun.providerInstanceId,
++          occurredAt: now,
++          payload: { ...queuedRun, queuePosition: 1, queueHeld: false },
++        });
++        return yield* stopRunForQueuedCommand({
++          command,
++          events,
++          effects,
++          projection,
++          queuedRunId: queuedRun.id,
++          targetRunId: stops ? target.id : undefined,
++          reason: "Interrupted to send queued message",
++          now,
++        });
++      }
++    }
+     if (
+       (target?.status === "preparing" ||
+         target?.status === "starting" ||
+diff --git a/packages/client-runtime/src/state/threadWorkflows.ts b/packages/client-runtime/src/state/threadWorkflows.ts
+index 711952c0..d13bb260 100644
+--- a/packages/client-runtime/src/state/threadWorkflows.ts
++++ b/packages/client-runtime/src/state/threadWorkflows.ts
+@@ -109,7 +109,8 @@ export function threadSteersDuringCompaction(projection: Projection | null | und
+ function supportsSteering(turns: OrchestrationV2ProviderCapabilities["turns"]): boolean {
+   return (
+     turns.supportsActiveSteering ||
+-    (turns.supportsInterrupt && turns.supportsSteeringByInterruptRestart)
++    (turns.supportsInterrupt &&
++      (turns.supportsSteeringByInterruptRestart || turns.supportsQueuedMessages))
+   );
+ }
+ 

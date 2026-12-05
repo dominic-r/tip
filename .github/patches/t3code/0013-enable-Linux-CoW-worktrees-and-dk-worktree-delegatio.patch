@@ -1,0 +1,376 @@
+From 8217b72ba2370264b6adf4d6f5ec52480b4a28b4 Mon Sep 17 00:00:00 2001
+From: Dominic R <dominic@sdko.org>
+Date: Sat, 5 Dec 2026 15:37:03 -0500
+Subject: [PATCH 13/14] enable Linux CoW worktrees and dk worktree delegation
+
+---
+ .../src/environment/ServerEnvironment.ts      |   4 +-
+ apps/server/src/vcs/CheckoutCloner.ts         |  37 ++++-
+ apps/server/src/vcs/GitVcsDriverCore.ts       |  68 +++++++++
+ apps/server/src/vcs/dkWorktree.ts             | 135 ++++++++++++++++++
+ apps/server/src/worktreesDirectory.ts         |  15 +-
+ packages/contracts/src/settings.ts            |   4 +-
+ 6 files changed, 257 insertions(+), 6 deletions(-)
+ create mode 100644 apps/server/src/vcs/dkWorktree.ts
+
+diff --git a/apps/server/src/environment/ServerEnvironment.ts b/apps/server/src/environment/ServerEnvironment.ts
+index d518748c..1e5f1a7b 100644
+--- a/apps/server/src/environment/ServerEnvironment.ts
++++ b/apps/server/src/environment/ServerEnvironment.ts
+@@ -248,7 +248,9 @@ export const make = Effect.gen(function* () {
+       projectWorktreeCleanup: true,
+       settledWorktreeCleanup: true,
+       worktreesDirectory: true,
+-      ...(hostPlatform === "darwin" ? { fastWorktreeCheckout: true } : {}),
++      ...(hostPlatform === "darwin" || hostPlatform === "linux"
++        ? { fastWorktreeCheckout: true }
++        : {}),
+       threadAutoSettlementScope: true,
+       threadRestartContinuation: true,
+       projectSettingsOverrides: true,
+diff --git a/apps/server/src/vcs/CheckoutCloner.ts b/apps/server/src/vcs/CheckoutCloner.ts
+index 9938cc6a..5546d8c7 100644
+--- a/apps/server/src/vcs/CheckoutCloner.ts
++++ b/apps/server/src/vcs/CheckoutCloner.ts
+@@ -1,3 +1,6 @@
++// @effect-diagnostics nodeBuiltinImport:off - Linux CoW cloning invokes cp --reflink=always and cleans partial destinations.
++import { execFile } from "node:child_process";
++import * as NodeFSP from "node:fs/promises";
+ import * as NodeModule from "node:module";
+ 
+ import * as HostProcess from "@t3tools/shared/HostProcess";
+@@ -6,6 +9,8 @@ import * as Effect from "effect/Effect";
+ import * as Layer from "effect/Layer";
+ import * as Schema from "effect/Schema";
+ 
++import { dkWorktreeClone } from "./dkWorktree.ts";
++
+ export class CheckoutCloneError extends Schema.TaggedError<CheckoutCloneError>()(
+   "CheckoutCloneError",
+   {
+@@ -31,11 +36,39 @@ export const CheckoutCloner = Context.Reference<
+ // A single-executable server resolves packages on disk only through `require`.
+ const requireForFfi = NodeModule.createRequire(import.meta.url);
+ 
+-/** macOS `clonefile(2)`, which clones a folder hierarchy in the kernel; elsewhere nothing. */
++/** macOS `clonefile(2)` and Linux CoW reflink cloning (`dk worktree clone` or `cp --reflink=always`). */
+ export const layer = Layer.effect(
+   CheckoutCloner,
+   Effect.gen(function* () {
+-    if ((yield* HostProcess.Platform) !== "darwin") return undefined;
++    const platform = yield* HostProcess.Platform;
++    if (platform === "linux") {
++      return Effect.fn("CheckoutCloner.reflink")(function* (source: string, destination: string) {
++        const clonedByDk = yield* Effect.promise(() => dkWorktreeClone(source, destination));
++        if (clonedByDk) return;
++        yield* Effect.tryPromise({
++          try: () => NodeFSP.rm(destination, { recursive: true, force: true }),
++          catch: () => undefined,
++        }).pipe(Effect.ignore);
++        yield* Effect.tryPromise({
++          try: () =>
++            new Promise<void>((resolve, reject) => {
++              execFile("cp", ["-a", "--reflink=always", "--", source, destination], (error) => {
++                if (error) reject(error);
++                else resolve();
++              });
++            }),
++          catch: (cause) => new CheckoutCloneError({ source, destination, cause }),
++        }).pipe(
++          Effect.onError(() =>
++            Effect.tryPromise({
++              try: () => NodeFSP.rm(destination, { recursive: true, force: true }),
++              catch: () => undefined,
++            }).pipe(Effect.ignore),
++          ),
++        );
++      });
++    }
++    if (platform !== "darwin") return undefined;
+     const loadClonefile = yield* Effect.cached(
+       Effect.try({
+         try: () => {
+diff --git a/apps/server/src/vcs/GitVcsDriverCore.ts b/apps/server/src/vcs/GitVcsDriverCore.ts
+index 3c59ce54..ba7b7705 100644
+--- a/apps/server/src/vcs/GitVcsDriverCore.ts
++++ b/apps/server/src/vcs/GitVcsDriverCore.ts
+@@ -60,6 +60,7 @@ import {
+   unsetInheritedRepositoryEnv,
+   WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
+ } from "./VcsProcess.ts";
++import { dkWorktreeCreate, dkWorktreeRemove } from "./dkWorktree.ts";
+ import { makeWorktreeCheckoutCache } from "./worktreeCheckoutCache.ts";
+ import { removeLinkedWorktree, WORKTREE_REMOVE_TIMEOUT_MS } from "./worktreeRemoval.ts";
+ import { resolveWorktreesDirectory } from "../worktreesDirectory.ts";
+@@ -7532,6 +7533,63 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function*
+     // Read before the branch exists, so a missing pattern file leaves nothing behind.
+     const sparsePatterns = yield* readWorktreeSparsePatterns(input.cwd, input.refName);
+     const newRefName = input.newRefName;
++    if (input.path == null && sparsePatterns === null) {
++      const dkCreated = yield* Effect.promise(() =>
++        dkWorktreeCreate({
++          cwd: input.cwd,
++          refName: input.refName,
++          newRefName,
++        }),
++      );
++      if (dkCreated.status === "error") {
++        return yield* new GitCommandError({
++          operation: "GitVcsDriver.createWorktree",
++          command: "dk worktree create",
++          cwd: input.cwd,
++          detail: dkCreated.detail,
++          ...(dkCreated.exitCode === null ? {} : { exitCode: dkCreated.exitCode }),
++        });
++      }
++      if (dkCreated.status === "created") {
++        const dkBase =
++          newRefName && input.baseRefName
++            ? yield* resolveBranchBase(input.cwd, input.baseRefName)
++            : null;
++        if (options?.progress?.onWorktreeClaimed) {
++          yield* Effect.uninterruptible(options.progress.onWorktreeClaimed(dkCreated.path));
++        }
++        yield* updateWorktreeSubmodules(dkCreated.path, options);
++        if (newRefName && dkBase) {
++          yield* Effect.gen(function* () {
++            yield* writeConfigValue({
++              cwd: input.cwd,
++              key: branchBaseConfigKey(newRefName),
++              value: dkBase.branchName,
++            });
++            if (dkBase.baseRef.startsWith("refs/remotes/")) {
++              yield* writeConfigValue({
++                cwd: input.cwd,
++                key: `branch.${newRefName}.t3-merge-base-ref`,
++                value: dkBase.baseRef,
++              });
++            }
++          }).pipe(
++            Effect.catchTags({
++              GitCommandError: () =>
++                Effect.logWarning(
++                  "worktree base-ref configuration failed; using base-branch fallback",
++                ),
++            }),
++          );
++        }
++        return {
++          worktree: {
++            path: dkCreated.path,
++            refName: dkCreated.branch,
++          },
++        };
++      }
++    }
+     // Older Git still creates worktrees normally, but cannot prove ownership for cancellation.
+     const addHelp = newRefName
+       ? yield* executeGit(
+@@ -8256,6 +8314,16 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function*
+     // in removeLinkedWorktree, and the leftover cleanup below on one directory.
+     const target = path.resolve(input.cwd, input.path);
+     yield* FiberMap.remove(indexRefreshes, target);
++    const dkRemoved = yield* Effect.promise(() =>
++      dkWorktreeRemove({
++        cwd: input.cwd,
++        path: target,
++        force: input.force === true,
++      }),
++    );
++    if (dkRemoved === "removed") {
++      return;
++    }
+     const result = yield* removeLinkedWorktree({
+       operation: "GitVcsDriver.removeWorktree",
+       cwd: input.cwd,
+diff --git a/apps/server/src/vcs/dkWorktree.ts b/apps/server/src/vcs/dkWorktree.ts
+new file mode 100644
+index 00000000..9e98a5c0
+--- /dev/null
++++ b/apps/server/src/vcs/dkWorktree.ts
+@@ -0,0 +1,135 @@
++// @effect-diagnostics nodeBuiltinImport:off globalDate:off - Shells out directly via execFile to the local dk helper binary.
++import { execFile } from "node:child_process";
++import * as NodeOs from "node:os";
++import * as NodePath from "node:path";
++
++const DK_PROBE_TTL_MS = 60_000;
++const DK_WORKTREE_TIMEOUT_MS = 300_000;
++
++let cachedProbe: { readonly supported: boolean; readonly checkedAt: number } | null = null;
++
++function dkExecutable(): string {
++  const configured = process.env.T3CODE_DK_BIN?.trim();
++  return configured && configured.length > 0 ? configured : "dk";
++}
++
++function runDk(
++  args: ReadonlyArray<string>,
++  timeoutMs: number,
++): Promise<{ readonly exitCode: number | null; readonly stdout: string; readonly stderr: string; readonly missing: boolean }> {
++  return new Promise((resolve) => {
++    execFile(
++      dkExecutable(),
++      [...args],
++      { encoding: "utf8", timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 },
++      (error, stdout, stderr) => {
++        if (!error) {
++          resolve({ exitCode: 0, stdout, stderr, missing: false });
++          return;
++        }
++        const err = error as NodeJS.ErrnoException & { readonly code?: string | number };
++        if (err.code === "ENOENT") {
++          resolve({ exitCode: null, stdout, stderr, missing: true });
++          return;
++        }
++        const exitCode = typeof err.code === "number" ? err.code : 1;
++        resolve({ exitCode, stdout, stderr, missing: false });
++      },
++    );
++  });
++}
++
++export async function hasDkWorktreeSupport(): Promise<boolean> {
++  if (process.env.T3CODE_DK_WORKTREES === "0") return false;
++  const now = Date.now();
++  if (cachedProbe !== null && (cachedProbe.supported || now - cachedProbe.checkedAt < DK_PROBE_TTL_MS)) {
++    return cachedProbe.supported;
++  }
++  const probe = await runDk(["worktree", "--help"], 5_000);
++  const supported = !probe.missing && probe.exitCode === 0;
++  cachedProbe = { supported, checkedAt: now };
++  return supported;
++}
++
++export type DkWorktreeCreateResult =
++  | { readonly status: "created"; readonly path: string; readonly branch: string }
++  | { readonly status: "unmanaged" }
++  | { readonly status: "error"; readonly detail: string; readonly exitCode: number | null };
++
++export async function dkWorktreeCreate(input: {
++  readonly cwd: string;
++  readonly refName: string;
++  readonly newRefName?: string | undefined;
++}): Promise<DkWorktreeCreateResult> {
++  if (!(await hasDkWorktreeSupport())) {
++    return { status: "unmanaged" };
++  }
++  const args = ["worktree", "create", "--json", "--cwd", input.cwd, "--ref", input.refName];
++  if (input.newRefName) {
++    args.push("--new-branch", input.newRefName);
++  }
++  const result = await runDk(args, DK_WORKTREE_TIMEOUT_MS);
++  if (result.missing || result.exitCode === 2) {
++    return { status: "unmanaged" };
++  }
++  if (result.exitCode !== 0) {
++    return {
++      status: "error",
++      detail: result.stderr.trim() || result.stdout.trim() || "dk worktree create failed",
++      exitCode: result.exitCode,
++    };
++  }
++  try {
++    const parsed = JSON.parse(result.stdout) as { readonly path?: unknown; readonly branch?: unknown };
++    if (typeof parsed.path !== "string" || parsed.path.length === 0) {
++      return {
++        status: "error",
++        detail: "dk worktree create returned an invalid JSON payload",
++        exitCode: result.exitCode,
++      };
++    }
++    return {
++      status: "created",
++      path: parsed.path,
++      branch:
++        typeof parsed.branch === "string" && parsed.branch.length > 0
++          ? parsed.branch
++          : (input.newRefName ?? input.refName),
++    };
++  } catch {
++    return {
++      status: "error",
++      detail: "dk worktree create returned non-JSON output",
++      exitCode: result.exitCode,
++    };
++  }
++}
++
++export function isUnderDkWorkDir(targetPath: string, homeDir = NodeOs.homedir()): boolean {
++  const workDir = NodePath.resolve(homeDir, "work");
++  const resolved = NodePath.resolve(targetPath);
++  const relative = NodePath.relative(workDir, resolved);
++  return relative.length > 0 && !relative.startsWith("..") && !NodePath.isAbsolute(relative);
++}
++
++export async function dkWorktreeRemove(input: {
++  readonly cwd: string;
++  readonly path: string;
++  readonly force: boolean;
++}): Promise<"removed" | "unmanaged"> {
++  if (!isUnderDkWorkDir(input.path) || !(await hasDkWorktreeSupport())) {
++    return "unmanaged";
++  }
++  const args = ["worktree", "remove", "--cwd", input.cwd, "--path", input.path];
++  if (input.force) args.push("--force");
++  const result = await runDk(args, DK_WORKTREE_TIMEOUT_MS);
++  return !result.missing && result.exitCode === 0 ? "removed" : "unmanaged";
++}
++
++export async function dkWorktreeClone(source: string, destination: string): Promise<boolean> {
++  if (!(await hasDkWorktreeSupport())) {
++    return false;
++  }
++  const result = await runDk(["worktree", "clone", source, destination], DK_WORKTREE_TIMEOUT_MS);
++  return !result.missing && result.exitCode === 0;
++}
+diff --git a/apps/server/src/worktreesDirectory.ts b/apps/server/src/worktreesDirectory.ts
+index e8464eb0..b6b16991 100644
+--- a/apps/server/src/worktreesDirectory.ts
++++ b/apps/server/src/worktreesDirectory.ts
+@@ -73,16 +73,29 @@ export const makeIsManagedWorktreePath = Effect.gen(function* () {
+         previousWorktreesDirectories: [],
+       })),
+     );
++    const homeDirectory = yield* HostProcess.HomeDirectory;
+     const roots = yield* Effect.forEach(
+       managedWorktreesDirectories(
+         settings,
+         serverConfig.worktreesDir,
+         path,
+-        yield* HostProcess.HomeDirectory,
++        homeDirectory,
+       ),
+       realLocation,
+     );
++    const dkWorkRoot = yield* realLocation(path.join(homeDirectory, "work"));
+     const candidate = yield* realLocation(worktreePath);
++    if (!isFilesystemRoot(dkWorkRoot, path)) {
++      const dkRelative = path.relative(dkWorkRoot, candidate);
++      const dkSegments = dkRelative.split(path.sep);
++      if (
++        !path.isAbsolute(dkRelative) &&
++        dkSegments.length === 3 &&
++        dkSegments.every((segment) => segment !== "" && segment !== "..")
++      ) {
++        return true;
++      }
++    }
+     return roots.some((root) => {
+       if (isFilesystemRoot(root, path)) return false;
+       const relative = path.relative(root, candidate);
+diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
+index 83db75b3..e6d085d7 100644
+--- a/packages/contracts/src/settings.ts
++++ b/packages/contracts/src/settings.ts
+@@ -1445,8 +1445,8 @@ export const ServerSettings = Schema.Struct({
+   ),
+ 
+   worktreesDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+-  /** macOS only, Labs beta: clone new worktrees from a cached checkout instead of writing every file. */
+-  fastWorktreeCheckout: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
++  /** Clone new worktrees copy-on-write from a cached checkout instead of writing every file. */
++  fastWorktreeCheckout: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+   /** Server-maintained history keeps old worktrees eligible for cleanup and review diffs. */
+   previousWorktreesDirectories: Schema.Array(TrimmedString).pipe(
+     Schema.withDecodingDefault(Effect.succeed([])),

@@ -1,0 +1,140 @@
+From ca1888d2c05474f7338ea1e982ea9fe1086d7d0b Mon Sep 17 00:00:00 2001
+From: Dominic R <dominic@sdko.org>
+Date: Sat, 5 Dec 2026 15:19:40 -0500
+Subject: [PATCH 02/14] disable t3 connect
+
+---
+ apps/desktop/src/electron/ElectronProtocol.ts | 11 +----------
+ apps/server/src/cloud/ConnectReachability.ts  | 14 +++++++++++++-
+ apps/server/src/cloud/npmRelease.ts           |  2 ++
+ apps/server/src/cloud/publicConfig.ts         |  6 +-----
+ apps/web/src/cloud/publicConfig.ts            | 17 +++++++++++++++++
+ 5 files changed, 34 insertions(+), 16 deletions(-)
+
+diff --git a/apps/desktop/src/electron/ElectronProtocol.ts b/apps/desktop/src/electron/ElectronProtocol.ts
+index 43208638..5b39da34 100644
+--- a/apps/desktop/src/electron/ElectronProtocol.ts
++++ b/apps/desktop/src/electron/ElectronProtocol.ts
+@@ -67,16 +67,7 @@ export class ElectronProtocol extends Context.Service<
+ >()("@t3tools/desktop/electron/ElectronProtocol") {}
+ 
+ function makeDesktopContentSecurityPolicy(input: DesktopProtocolRegistrationInput): string {
+-  const clerkOrigin = input.clerkFrontendApiHostname
+-    ? `https://${input.clerkFrontendApiHostname}`
+-    : undefined;
+-  const scriptSources = [
+-    "'self'",
+-    "'unsafe-inline'",
+-    "'wasm-unsafe-eval'",
+-    ...(clerkOrigin ? [clerkOrigin] : []),
+-    "https://challenges.cloudflare.com",
+-  ];
++  const scriptSources = ["'self'", "'unsafe-inline'", "'wasm-unsafe-eval'"];
+ 
+   // User-configured environment origins are unknown here, so allow supported network schemes.
+   // GLTFLoader fetches embedded textures through blob URLs.
+diff --git a/apps/server/src/cloud/ConnectReachability.ts b/apps/server/src/cloud/ConnectReachability.ts
+index d415bd37..2de757d8 100644
+--- a/apps/server/src/cloud/ConnectReachability.ts
++++ b/apps/server/src/cloud/ConnectReachability.ts
+@@ -34,9 +34,11 @@ const TUNNEL_EDGE_PORT = 7844;
+ const EDGE_CONNECT_TIMEOUT = Duration.seconds(5);
+ const ENDPOINT_REQUEST_TIMEOUT = Duration.seconds(10);
+ const ERROR_BODY_READ_TIMEOUT = Duration.seconds(2);
++const CONNECT_REACHABILITY_DISABLED: boolean = true;
++
+ // An IP literal, so the answer does not come from this machine's DNS, over HTTPS because
+ // some networks intercept port 53.
+-const PUBLIC_DNS_OVER_HTTPS = "https://1.1.1.1/dns-query";
++const PUBLIC_DNS_OVER_HTTPS = "";
+ const PUBLIC_DNS_TIMEOUT = Duration.seconds(5);
+ // cloudflared registers several connections within a few seconds; they are one change.
+ const READINESS_CHANGE_DEBOUNCE = Duration.seconds(3);
+@@ -307,6 +309,7 @@ const make = Effect.gen(function* () {
+   // DNS JSON status 0 is NOERROR (the name exists, even with no A record) and 3 is NXDOMAIN.
+   const existsInPublicDns = Effect.fn("ConnectReachability.existsInPublicDns")(
+     function* (hostname: string) {
++      if (CONNECT_REACHABILITY_DISABLED) return null;
+       const response = yield* httpClient.get(PUBLIC_DNS_OVER_HTTPS, {
+         urlParams: { name: hostname, type: "A" },
+         headers: { accept: "application/dns-json" },
+@@ -365,6 +368,15 @@ const make = Effect.gen(function* () {
+   );
+ 
+   const gatherFacts = Effect.gen(function* () {
++    if (CONNECT_REACHABILITY_DISABLED) {
++      return {
++        managedTunnelConfigured: false,
++        connector: null,
++        endpoint: null,
++        edgeReachable: null,
++        exitNode: null,
++      } satisfies ReachabilityFacts;
++    }
+     const managedTunnelConfigured = Option.isSome(
+       yield* secrets.get(CLOUD_ENDPOINT_RUNTIME_CONFIG).pipe(Effect.orElseSucceed(Option.none)),
+     );
+diff --git a/apps/server/src/cloud/npmRelease.ts b/apps/server/src/cloud/npmRelease.ts
+index 230c050d..2dc56ef6 100644
+--- a/apps/server/src/cloud/npmRelease.ts
++++ b/apps/server/src/cloud/npmRelease.ts
+@@ -58,7 +58,9 @@ function toRelease(spec: string, json: string) {
+ export const make = Effect.fn("NpmRelease.make")(function* () {
+   const runner = yield* ProcessRunner.ProcessRunner;
+   const http = yield* HttpClient.HttpClient;
++  const NPM_RELEASE_LOOKUP_DISABLED: boolean = true;
+   const lookupPublic = Effect.fn("NpmRelease.lookupPublic")(function* (spec: string) {
++    if (NPM_RELEASE_LOOKUP_DISABLED) return null;
+     const unreachable = new ServerNpmReleaseError({
+       reason: "npm is not installed and the public npm registry could not be reached.",
+     });
+diff --git a/apps/server/src/cloud/publicConfig.ts b/apps/server/src/cloud/publicConfig.ts
+index cbae4cb1..70dfc444 100644
+--- a/apps/server/src/cloud/publicConfig.ts
++++ b/apps/server/src/cloud/publicConfig.ts
+@@ -220,8 +220,4 @@ export function makeCloudCliOAuthConfig({
+ 
+ export const cloudCliOAuthConfig = makeCloudCliOAuthConfig();
+ 
+-export const hasCloudPublicConfig = Boolean(
+-  (normalizeSecureRelayUrl(process.env.T3CODE_RELAY_URL ?? "") ?? buildTimeRelayUrl) &&
+-  (process.env.T3CODE_CLERK_PUBLISHABLE_KEY?.trim() || buildTimeClerkPublishableKey) &&
+-  (process.env.T3CODE_CLERK_CLI_OAUTH_CLIENT_ID?.trim() || buildTimeClerkCliOAuthClientId),
+-);
++export const hasCloudPublicConfig = false;
+diff --git a/apps/web/src/cloud/publicConfig.ts b/apps/web/src/cloud/publicConfig.ts
+index a698764e..974ab674 100644
+--- a/apps/web/src/cloud/publicConfig.ts
++++ b/apps/web/src/cloud/publicConfig.ts
+@@ -42,7 +42,21 @@ function normalizeSecureUrl(value: string): string | null {
+   }
+ }
+ 
++const CLOUD_CONNECT_DISABLED: boolean = true;
++
+ export function resolveCloudPublicConfig(): CloudPublicConfig {
++  if (CLOUD_CONNECT_DISABLED) {
++    return {
++      clerkPublishableKey: null,
++      clerkJwtTemplate: null,
++      relayUrl: null,
++      relayTracing: {
++        tracesUrl: null,
++        tracesDataset: null,
++        tracesToken: null,
++      },
++    };
++  }
+   return {
+     clerkPublishableKey: trimNonEmpty(
+       import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined,
+@@ -98,6 +112,9 @@ export function resolveRelayTracingConfig() {
+ }
+ 
+ export function hasCloudPublicConfig(): boolean {
++  if (CLOUD_CONNECT_DISABLED) {
++    return false;
++  }
+   const config = resolveCloudPublicConfig();
+   if (!config.clerkPublishableKey || !config.clerkJwtTemplate || !config.relayUrl) {
+     return false;
