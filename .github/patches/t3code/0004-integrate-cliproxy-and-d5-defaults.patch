@@ -1,4 +1,4 @@
-From a6dd97ee2a17b6f92f9f9e0fe6b5c5b0fbf4af93 Mon Sep 17 00:00:00 2001
+From 950007ec4b73aa96194845ab492f53078802b804 Mon Sep 17 00:00:00 2001
 From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:21:23 -0500
 Subject: [PATCH 04/14] integrate cliproxy and d5 defaults

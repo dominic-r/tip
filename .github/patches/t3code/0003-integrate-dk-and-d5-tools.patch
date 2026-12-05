@@ -1,4 +1,4 @@
-From ba98645dfcfd6c16a8067c0b569263ff80163bee Mon Sep 17 00:00:00 2001
+From 871b1e1d7ab005cd4e61632cb9dee2494f8c8b64 Mon Sep 17 00:00:00 2001
 From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:20:49 -0500
 Subject: [PATCH 03/14] integrate dk and d5 tools

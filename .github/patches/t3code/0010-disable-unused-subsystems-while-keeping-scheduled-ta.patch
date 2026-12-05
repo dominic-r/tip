@@ -1,4 +1,4 @@
-From 9aac507cbb40cc90e1f2003657f984d3958eeb9a Mon Sep 17 00:00:00 2001
+From f22773864280a99d9db5c96a30f781c86dba05f3 Mon Sep 17 00:00:00 2001
 From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:27:50 -0500
 Subject: [PATCH 10/14] disable unused subsystems while keeping scheduled tasks
@@ -89,7 +89,7 @@ index c199f620..0fbe22e3 100644
  export const ThreadPullRequestInput = Schema.Struct({
    environmentId: OrchestratorMcpEnvironmentTarget,
 diff --git a/apps/server/src/triage/TriageService.ts b/apps/server/src/triage/TriageService.ts
-index 14d12c0a..0cce4515 100644
+index 14d12c0a..98542880 100644
 --- a/apps/server/src/triage/TriageService.ts
 +++ b/apps/server/src/triage/TriageService.ts
 @@ -185,8 +185,14 @@ const make = Effect.gen(function* () {
@@ -101,7 +101,7 @@ index 14d12c0a..0cce4515 100644
      function* (input) {
 +      if (TRIAGE_DISABLED) {
 +        return yield* new ServerPrepareTriageError({
-+          message: "Upstream triage is disabled in this build.",
++          cause: "Upstream triage is disabled in this build.",
 +        });
 +      }
        const sourceClone = yield* startSourceClone().pipe(

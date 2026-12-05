@@ -1,4 +1,4 @@
-From bd0e9944d3982d8695c338a195e554e08a5b9d44 Mon Sep 17 00:00:00 2001
+From bebade2950c15bf649179f5db3a082489911203a Mon Sep 17 00:00:00 2001
 From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:29:30 -0500
 Subject: [PATCH 12/14] allow interrupt-and-send for non-steering interruptible

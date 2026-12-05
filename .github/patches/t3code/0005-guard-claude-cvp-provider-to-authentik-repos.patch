@@ -1,14 +1,14 @@
-From 7e697058384be601facda9928db8f3ca6b250f8b Mon Sep 17 00:00:00 2001
+From 50a31f570cb764b914c81465a618c0d30c1a309e Mon Sep 17 00:00:00 2001
 From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:22:51 -0500
 Subject: [PATCH 05/14] guard claude cvp provider to authentik repos
 
 ---
- .../Adapters/ClaudeAdapterV2.ts               | 89 +++++++++++++++++++
- 1 file changed, 89 insertions(+)
+ .../Adapters/ClaudeAdapterV2.ts               | 79 +++++++++++++++++++
+ 1 file changed, 79 insertions(+)
 
 diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts
-index 4633a924..c0ca2c03 100644
+index 4633a924..c45fa189 100644
 --- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts
 @@ -6497,6 +6497,67 @@ export interface ClaudeAdapterV2Options {
@@ -79,28 +79,18 @@ index 4633a924..c0ca2c03 100644
  export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
    adapterOptions: ClaudeAdapterV2Options,
  ) {
-@@ -15058,6 +15119,34 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
+@@ -15058,6 +15119,24 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
  
          const startTurn = Effect.fn("ClaudeAdapterV2.startTurn")(
            function* (turnInput: ProviderAdapter.ProviderAdapterV2TurnInput) {
-+            const configDir = yield* resolveClaudeHomePath(
-+              adapterOptions.settings,
-+              adapterOptions.environment,
-+            ).pipe(Effect.provideService(Path.Path, adapterOptions.path));
-+            const claudeJsonText = yield* adapterOptions.fileSystem
-+              .readFileString(adapterOptions.path.join(configDir, ".claude.json"))
-+              .pipe(
-+                Effect.orElse(() =>
-+                  adapterOptions.fileSystem.readFileString(
-+                    adapterOptions.path.join(configDir, "claude.json"),
-+                  ),
-+                ),
-+                Effect.orElseSucceed(() => undefined),
-+              );
++            const claudeJsonText = yield* Effect.firstSuccessOf([
++              fileSystem.readFileString(path.join(homePath, ".claude.json")),
++              fileSystem.readFileString(path.join(homePath, "claude.json")),
++            ]).pipe(Effect.orElseSucceed(() => undefined));
 +            if (
 +              isAuthentikClaudeProfile({
 +                instanceId: adapterOptions.instanceId,
-+                homePath: adapterOptions.settings.homePath || configDir,
++                homePath: adapterOptions.settings.homePath || homePath,
 +                claudeJsonText,
 +              }) &&
 +              !isAllowedAuthentikRepository(turnInput.runtimePolicy.cwd)

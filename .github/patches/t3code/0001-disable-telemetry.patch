@@ -1,14 +1,14 @@
-From 3df610641f3be4215343d7e1af0da45eb30d0c24 Mon Sep 17 00:00:00 2001
+From bece6d76eed8796edc3ba4c693a0257799b7f8c3 Mon Sep 17 00:00:00 2001
 From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:17:40 -0500
 Subject: [PATCH 01/14] disable telemetry
 
 ---
  apps/server/src/cloud/publicConfig.ts         |  4 +++-
- apps/server/src/telemetry/AnalyticsService.ts | 17 +++++++++++------
+ apps/server/src/telemetry/AnalyticsService.ts | 11 +++++------
  apps/web/src/cloud/publicConfig.ts            |  5 ++++-
  apps/web/src/observability/clientTracing.ts   |  5 +++++
- 4 files changed, 23 insertions(+), 8 deletions(-)
+ 4 files changed, 17 insertions(+), 8 deletions(-)
 
 diff --git a/apps/server/src/cloud/publicConfig.ts b/apps/server/src/cloud/publicConfig.ts
 index 9a114072..cbae4cb1 100644
@@ -30,7 +30,7 @@ index 9a114072..cbae4cb1 100644
    }
  
 diff --git a/apps/server/src/telemetry/AnalyticsService.ts b/apps/server/src/telemetry/AnalyticsService.ts
-index fda1e240..35a3a6fb 100644
+index fda1e240..465ced3e 100644
 --- a/apps/server/src/telemetry/AnalyticsService.ts
 +++ b/apps/server/src/telemetry/AnalyticsService.ts
 @@ -68,12 +68,8 @@ function retryDelayMs(failures: number, random: number): number {
@@ -48,7 +48,7 @@ index fda1e240..35a3a6fb 100644
    enabled: Config.Boolean("T3CODE_TELEMETRY_ENABLED").pipe(Config.option),
    flushBatchSize: Config.Number("T3CODE_TELEMETRY_FLUSH_BATCH_SIZE").pipe(Config.withDefault(20)),
    maxBufferedEvents: Config.Number("T3CODE_TELEMETRY_MAX_BUFFERED_EVENTS").pipe(
-@@ -147,8 +143,17 @@ function serverOsFromNodePlatform(platform: string): ClientOs {
+@@ -147,6 +143,8 @@ function serverOsFromNodePlatform(platform: string): ClientOs {
  }
  
  /** @public */
@@ -56,16 +56,15 @@ index fda1e240..35a3a6fb 100644
 +
  /** @public */
  export const make = Effect.gen(function* () {
-+  if (ANALYTICS_DISABLED) {
-+    return AnalyticsService.of({
-+      record: () => Effect.succeed(false),
-+      flush: Effect.void,
-+      recordOwners: () => Effect.void,
-+    });
-+  }
    const telemetryConfig = yield* TelemetryEnvConfig;
-   const hostEnvironment = yield* HostProcess.Environment;
-   const awaitingShellConsent = hostEnvironment.T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING === "1";
+@@ -159,6 +157,7 @@ export const make = Effect.gen(function* () {
+     ManagedPolicy.deniedBy(yield* ManagedPolicy.ManagedPolicy, "telemetry") === undefined;
+   // A cached PATH does not establish consent from the current login shell.
+   const telemetryEnabled = Effect.suspend(() => {
++    if (ANALYTICS_DISABLED) return Effect.succeed(false);
+     if (!enabledAtStartup || !policyAllows || isDoNotTrackSet(hostEnvironment))
+       return Effect.succeed(false);
+     if (!awaitingShellConsent) return Effect.succeed(true);
 diff --git a/apps/web/src/cloud/publicConfig.ts b/apps/web/src/cloud/publicConfig.ts
 index 60f5d1f8..a698764e 100644
 --- a/apps/web/src/cloud/publicConfig.ts

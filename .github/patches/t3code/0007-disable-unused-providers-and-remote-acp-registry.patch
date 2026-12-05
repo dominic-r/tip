@@ -1,4 +1,4 @@
-From 8eb4322ae9a411ea2b1b464d8fbed1ae2eed546e Mon Sep 17 00:00:00 2001
+From 59521466de2f34c2252b10e8afc9608da5f20e2e Mon Sep 17 00:00:00 2001
 From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:24:22 -0500
 Subject: [PATCH 07/14] disable unused providers and remote acp registry
