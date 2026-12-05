@@ -1,0 +1,386 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dominic R <dominic@sdko.org>
+Date: Sat, 5 Dec 2026 17:15:24 -0500
+Subject: [PATCH] use thread model at lowest effort for thread titles and
+ disable title refinement checks
+
+---
+ .../ThreadTitleRegenerationService.ts         |  18 +--
+ .../AntigravityTextGeneration.ts              |  37 ++++-
+ .../src/textGeneration/TextGeneration.ts      | 146 +++++++++++++++++-
+ .../src/server/textGeneration.ts              |  40 ++++-
+ .../src/server/textGenerationOperations.ts    |   1 -
+ .../src/server/textGenerationPrompts.ts       |   3 +-
+ 6 files changed, 220 insertions(+), 25 deletions(-)
+
+diff --git a/apps/server/src/orchestration-v2/ThreadTitleRegenerationService.ts b/apps/server/src/orchestration-v2/ThreadTitleRegenerationService.ts
+index ef513cdf..f8b84946 100644
+--- a/apps/server/src/orchestration-v2/ThreadTitleRegenerationService.ts
++++ b/apps/server/src/orchestration-v2/ThreadTitleRegenerationService.ts
+@@ -18,7 +18,6 @@ import type * as DateTime from "effect/DateTime";
+ import * as FileSystem from "effect/FileSystem";
+ import * as Layer from "effect/Layer";
+ import * as Option from "effect/Option";
+-import * as Schedule from "effect/Schedule";
+ import * as Schema from "effect/Schema";
+ 
+ import * as ServerSettings from "../serverSettings.ts";
+@@ -57,11 +56,6 @@ type Outcome =
+ const MAX_FAILURE_MESSAGE_LENGTH = 300;
+ const isTextGenerationError = Schema.is(TextGenerationError);
+ const isProjectionStoreThreadNotFoundError = Schema.is(ProjectionStoreThreadNotFoundError);
+-// An auth, permission or quota refusal fails the same way on every attempt.
+-const PROVIDER_REFUSAL = /\b(?:40[13]|forbidden|unauthori[sz]ed|quota|usage limit)\b/iu;
+-
+-const isRetryableFailure = (error: unknown) =>
+-  !(isTextGenerationError(error) && PROVIDER_REFUSAL.test(error.detail));
+ 
+ function failureMessage(cause: Cause.Cause<unknown>): string {
+   const error = Cause.squash(cause);
+@@ -166,7 +160,10 @@ const make = Effect.gen(function* () {
+           ? { messageIds: [input.kind.messageId] }
+           : { messageRoles: ["user", "assistant"] },
+       );
+-      if (projection.thread.titleRegeneration?.requestId !== input.requestId) {
++      if (
++        projection.thread.titleRegeneration?.requestId !== input.requestId ||
++        (input.kind.type === "initial" && projection.thread.titleRenamed === true)
++      ) {
+         return { status: "stale" as const };
+       }
+ 
+@@ -232,7 +229,7 @@ const make = Effect.gen(function* () {
+         ...(input.kind.type === "regenerate" ? { previousTitle: projection.thread.title } : {}),
+         ...(inherited === undefined ? {} : { forkSource: inherited }),
+         instructions: settings.threadTitleInstructions,
+-        modelSelection: settings.textGenerationModelSelection,
++        modelSelection: projection.thread.modelSelection,
+         projectId: projection.thread.projectId,
+       });
+       const generatedTitle = result.title.trim();
+@@ -241,11 +238,6 @@ const make = Effect.gen(function* () {
+         ? { status: "unchanged" as const }
+         : { status: "renamed" as const, title: result.title };
+     }).pipe(
+-      Effect.retry({
+-        times: input.kind.type === "initial" ? 2 : 0,
+-        schedule: Schedule.exponential("2 seconds"),
+-        while: isRetryableFailure,
+-      }),
+       Effect.catchCause((cause) =>
+         Cause.hasInterruptsOnly(cause)
+           ? Effect.interrupt
+diff --git a/apps/server/src/textGeneration/AntigravityTextGeneration.ts b/apps/server/src/textGeneration/AntigravityTextGeneration.ts
+index 364a97f3..6f13219d 100644
+--- a/apps/server/src/textGeneration/AntigravityTextGeneration.ts
++++ b/apps/server/src/textGeneration/AntigravityTextGeneration.ts
+@@ -265,14 +265,39 @@ export const makeAntigravityTextGeneration = Effect.fn("makeAntigravityTextGener
+                 }),
+             });
+             const savedOptions = input.modelSelection.options;
+-            if (savedOptions?.length) {
+-              const thinking = antigravityThinkingConfig(yield* runtime.getConfigOptions);
+-              const selected = savedOptions.find((option) => option.id === thinking?.id)?.value;
++            const thinking = antigravityThinkingConfig(yield* runtime.getConfigOptions);
++            if (thinking !== undefined) {
++              const availableValues = collectSessionConfigOptionValues(thinking);
++              const savedSelected = savedOptions?.find(
++                (option) => option.id === thinking.id,
++              )?.value;
++              let selected = typeof savedSelected === "string" ? savedSelected : undefined;
+               if (
+-                thinking !== undefined &&
+-                typeof selected === "string" &&
++                (selected === undefined || !availableValues.includes(selected)) &&
++                operation === "generateThreadTitle" &&
++                availableValues.length > 0
++              ) {
++                const lowestOrder = [
++                  "none",
++                  "off",
++                  "disabled",
++                  "0",
++                  "minimal",
++                  "min",
++                  "lowest",
++                  "low",
++                ];
++                selected =
++                  lowestOrder
++                    .map((target) =>
++                      availableValues.find((value) => value.toLowerCase() === target),
++                    )
++                    .find((value): value is string => value !== undefined) ?? availableValues[0];
++              }
++              if (
++                selected !== undefined &&
+                 selected !== thinking.currentValue &&
+-                collectSessionConfigOptionValues(thinking).includes(selected)
++                availableValues.includes(selected)
+               ) {
+                 yield* runtime.setConfigOption(thinking.id, selected).pipe(
+                   Effect.catchTags({
+diff --git a/apps/server/src/textGeneration/TextGeneration.ts b/apps/server/src/textGeneration/TextGeneration.ts
+index 0436c552..bf201334 100644
+--- a/apps/server/src/textGeneration/TextGeneration.ts
++++ b/apps/server/src/textGeneration/TextGeneration.ts
+@@ -1,7 +1,15 @@
+ import * as Context from "effect/Context";
+ import * as Effect from "effect/Effect";
+ import * as Layer from "effect/Layer";
+-import type { ModelSelection, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
++import type {
++  ModelSelection,
++  ProjectId,
++  ProviderInstanceId,
++  ProviderOptionDescriptor,
++  ProviderOptionSelection,
++  ServerProvider,
++} from "@t3tools/contracts";
++import { createModelSelection } from "@t3tools/shared/model";
+ import {
+   isProviderAvailable,
+   isProviderTextGenerationCapable,
+@@ -70,6 +78,130 @@ const resolveInstance = (
+ // Review guides investigate the checkout read-only; the other drivers reject that request.
+ const INVESTIGATING_DRIVERS = new Set(["codex", "claudeAgent"]);
+ 
++const LOWEST_EFFORT_ORDER = [
++  "none",
++  "off",
++  "disabled",
++  "0",
++  "minimal",
++  "min",
++  "lowest",
++  "low",
++  "fast",
++  "light",
++  "medium",
++  "med",
++  "default",
++  "normal",
++  "standard",
++  "high",
++  "xhigh",
++  "max",
++] as const;
++
++const EFFORT_OPTION_ID_PATTERN =
++  /(?:^|_|-)(?:effort|reasoning|thinking|thought)(?:$|_|-)|reasoningEffort/i;
++
++function pickLowestEffortValue(choices: ReadonlyArray<string>): string | undefined {
++  if (choices.length === 0) return undefined;
++  for (const target of LOWEST_EFFORT_ORDER) {
++    const match = choices.find((choice) => choice.toLowerCase() === target);
++    if (match !== undefined) return match;
++  }
++  return choices[0];
++}
++
++function isEffortDescriptor(descriptor: ProviderOptionDescriptor): boolean {
++  return (
++    (descriptor.type === "select" &&
++      (descriptor.role === "reasoning" ||
++        descriptor.id === "effort" ||
++        descriptor.id === "reasoningEffort" ||
++        EFFORT_OPTION_ID_PATTERN.test(descriptor.id))) ||
++    (descriptor.type === "boolean" &&
++      (descriptor.id === "thinking" || descriptor.id === "ultracode"))
++  );
++}
++
++function toLowestEffortModelSelection(
++  selection: ModelSelection,
++  provider: ServerProvider | undefined,
++): ModelSelection {
++  const modelDescriptors =
++    provider?.models.find((candidate) => candidate.slug === selection.model)?.capabilities
++      ?.optionDescriptors ?? [];
++  const workspaceDescriptors =
++    provider?.workspaceSnapshots?.flatMap((snapshot) => snapshot.optionDescriptors ?? []) ?? [];
++  const descriptorsById = new Map<string, ProviderOptionDescriptor>();
++  for (const descriptor of [...workspaceDescriptors, ...modelDescriptors]) {
++    descriptorsById.set(descriptor.id, descriptor);
++  }
++
++  const overrides = new Map<string, string | boolean>();
++  for (const descriptor of descriptorsById.values()) {
++    if (!isEffortDescriptor(descriptor)) continue;
++    if (descriptor.type === "boolean") {
++      overrides.set(descriptor.id, false);
++      continue;
++    }
++    const promptInjected = new Set(descriptor.promptInjectedValues ?? []);
++    const validIds = descriptor.options
++      .map((option) => option.id)
++      .filter((id) => !promptInjected.has(id));
++    const lowest = pickLowestEffortValue(validIds);
++    if (lowest !== undefined) {
++      overrides.set(descriptor.id, lowest);
++    }
++  }
++
++  const existing = selection.options ?? [];
++  const nextOptions: Array<ProviderOptionSelection> = [];
++  const seen = new Set<string>();
++
++  for (const option of existing) {
++    const override = overrides.get(option.id);
++    if (override !== undefined) {
++      nextOptions.push({ id: option.id, value: override });
++      seen.add(option.id);
++      continue;
++    }
++    if (descriptorsById.size === 0) {
++      if (option.id === "thinking" || option.id === "ultracode") {
++        nextOptions.push({ id: option.id, value: false });
++        seen.add(option.id);
++        continue;
++      }
++      if (
++        typeof option.value === "string" &&
++        (option.id === "effort" ||
++          option.id === "reasoningEffort" ||
++          EFFORT_OPTION_ID_PATTERN.test(option.id))
++      ) {
++        const lower = option.value.toLowerCase();
++        const alreadyMinimal =
++          lower === "none" ||
++          lower === "off" ||
++          lower === "disabled" ||
++          lower === "minimal" ||
++          lower === "low";
++        nextOptions.push({ id: option.id, value: alreadyMinimal ? option.value : "low" });
++        seen.add(option.id);
++        continue;
++      }
++    }
++    nextOptions.push(option);
++    seen.add(option.id);
++  }
++
++  for (const [id, value] of overrides) {
++    if (!seen.has(id)) {
++      nextOptions.push({ id, value });
++    }
++  }
++
++  return createModelSelection(selection.instanceId, selection.model, nextOptions);
++}
++
+ /** @public */
+ export const make = Effect.gen(function* () {
+   const registry = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
+@@ -92,9 +224,13 @@ export const make = Effect.gen(function* () {
+     const textGeneratorCannotRun =
+       textGenerator !== undefined && operation === "generateReviewGuide";
+     if (textGenerator !== undefined && !textGeneratorCannotRun) {
++      const effectiveSelection =
++        operation === "generateThreadTitle"
++          ? toLowestEffortModelSelection(selection, undefined)
++          : selection;
+       return yield* invoke(
+         TextGenerationOperations.fromRunner("TextGenerator", textGenerator),
+-        selection,
++        effectiveSelection,
+       );
+     }
+     const snapshots = yield* registry.listInstances.pipe(
+@@ -166,6 +302,12 @@ export const make = Effect.gen(function* () {
+           "No text generation provider is available. Enable a provider that can generate text in Settings → Providers.",
+       });
+     }
++    if (operation === "generateThreadTitle") {
++      const finalProvider = snapshots.find(
++        (provider) => provider.instanceId === selection.instanceId,
++      );
++      selection = toLowestEffortModelSelection(selection, finalProvider);
++    }
+     return yield* installationGate.execute(
+       selection.instanceId,
+       resolveInstance(registry, operation, selection.instanceId).pipe(
+diff --git a/packages/provider-acp-registry/src/server/textGeneration.ts b/packages/provider-acp-registry/src/server/textGeneration.ts
+index ef4d67a1..856f4c8e 100644
+--- a/packages/provider-acp-registry/src/server/textGeneration.ts
++++ b/packages/provider-acp-registry/src/server/textGeneration.ts
+@@ -62,7 +62,8 @@ export const makeAcpRegistryTextGeneration = Effect.fn("AcpRegistryTextGeneratio
+           .pipe(Effect.interruptible, Effect.timeout("5 seconds"), Effect.ignore),
+       );
+       const model = request.modelSelection.model;
+-      const modelOption = findModelConfigOption(yield* runtime.getConfigOptions);
++      const configOptions = yield* runtime.getConfigOptions;
++      const modelOption = findModelConfigOption(configOptions);
+       if (model.length > 0 && model !== "default" && modelOption?.currentValue !== model) {
+         const modelState = started.sessionSetupResult.models;
+         const isCustomModel = readCustomModelEntries(input.settings.customModels).some(
+@@ -85,6 +86,43 @@ export const makeAcpRegistryTextGeneration = Effect.fn("AcpRegistryTextGeneratio
+           yield* runtime.setSessionModel(model);
+         }
+       }
++      const postModelConfigOptions = yield* runtime.getConfigOptions;
++      const effortConfigOption = postModelConfigOptions.find(
++        (option) =>
++          option.type === "select" &&
++          (option.category === "thought_level" ||
++            /(?:^|_|-)(?:effort|reasoning|thinking|thought)(?:$|_|-)|reasoningEffort/i.test(
++              option.id,
++            )),
++      );
++      if (effortConfigOption !== undefined && effortConfigOption.type === "select") {
++        const availableValues = flattenSelectChoices(effortConfigOption.options).map(
++          (choice) => choice.value,
++        );
++        const requested = request.modelSelection.options?.find(
++          (option) => option.id === effortConfigOption.id,
++        )?.value;
++        let target =
++          typeof requested === "string" && availableValues.includes(requested)
++            ? requested
++            : undefined;
++        if (
++          target === undefined &&
++          request.operation === "generateThreadTitle" &&
++          availableValues.length > 0
++        ) {
++          const lowestOrder = ["none", "off", "disabled", "0", "minimal", "min", "lowest", "low"];
++          target =
++            lowestOrder
++              .map((candidate) =>
++                availableValues.find((value) => value.toLowerCase() === candidate),
++              )
++              .find((value): value is string => value !== undefined) ?? availableValues[0];
++        }
++        if (target !== undefined && target !== effortConfigOption.currentValue) {
++          yield* runtime.setConfigOption(effortConfigOption.id, target).pipe(Effect.ignore);
++        }
++      }
+       yield* runtime.prompt({ prompt: [{ type: "text", text: request.prompt }] });
+       const text = [...(yield* Ref.get(messages)).values()].join("").trim();
+       if (text.length === 0) {
+diff --git a/packages/provider-core/src/server/textGenerationOperations.ts b/packages/provider-core/src/server/textGenerationOperations.ts
+index 5e7bd0ca..7f06749f 100644
+--- a/packages/provider-core/src/server/textGenerationOperations.ts
++++ b/packages/provider-core/src/server/textGenerationOperations.ts
+@@ -174,7 +174,6 @@ export function fromRunner(name: string, run: Runner): ProviderTextGeneration {
+     });
+     return {
+       title: yield* generatedThreadTitle(generated.title),
+-      ...(generated.needsRefinement ? { needsRefinement: true } : {}),
+     };
+   });
+ 
+diff --git a/packages/provider-core/src/server/textGenerationPrompts.ts b/packages/provider-core/src/server/textGenerationPrompts.ts
+index 65d3664a..d71b4764 100644
+--- a/packages/provider-core/src/server/textGenerationPrompts.ts
++++ b/packages/provider-core/src/server/textGenerationPrompts.ts
+@@ -421,8 +421,7 @@ function initialThreadTitlePrompt(
+   hasInstructions: boolean,
+ ): string {
+   return `Generate a title that will help the user recognize this T3 Code thread weeks later.
+-Return JSON with keys title and needsRefinement.
+-Set needsRefinement to true only if the subject is still unknown, such as an unresolved link, "fix this", or an unexplained attachment. Otherwise set it to false.
++Return JSON with keys title and needsRefinement. Set needsRefinement to false.
+ 
+ Before answering, silently reduce the request to:
+ - Subject: What system, feature, or problem is this really about?
