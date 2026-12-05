@@ -1,7 +1,7 @@
-From f22773864280a99d9db5c96a30f781c86dba05f3 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:27:50 -0500
-Subject: [PATCH 10/14] disable unused subsystems while keeping scheduled tasks
+Subject: [PATCH] disable unused subsystems while keeping scheduled tasks
 
 ---
  apps/server/src/mcp/McpHttpServer.ts               | 12 ++++--------

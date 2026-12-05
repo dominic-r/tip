@@ -344,7 +344,7 @@ jobs:
           apps=("$mount"/*.app)
           [ "${#apps[@]}" -eq 1 ]
           app="${apps[0]}"
-          du -sh "$app"
+          du -sh "$app" "$app"/Contents/* "$app"/Contents/Resources/*
           executable=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist")
           node scripts/smoke-desktop-app.ts --artifacts-dir "$RUNNER_TEMP/desktop-launch-check" --executable "$app/Contents/MacOS/$executable"
       - name: Collect macOS release assets
@@ -353,11 +353,15 @@ jobs:
           set -euo pipefail
           mkdir -p ../macos-assets
           shopt -s nullglob
-          for pattern in "release/*.dmg" "release/*.zip" "release/*.blockmap" "release/latest-mac.yml"; do
-            for f in $pattern; do
-              cp "$f" ../macos-assets/
-            done
+          for f in release/*.dmg release/*.zip release/*.blockmap; do
+            cp "$f" ../macos-assets/
           done
+          if [ ! -f release/latest-mac.yml ]; then
+            echo "missing release/latest-mac.yml; release directory contains:" >&2
+            ls -la release/ >&2
+            exit 1
+          fi
+          cp release/latest-mac.yml ../macos-assets/
           ls -lh ../macos-assets/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

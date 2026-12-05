@@ -1,7 +1,7 @@
-From 5adb4a3957d8b7b7947c7589876a30a36378bebd Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:19:40 -0500
-Subject: [PATCH 02/14] disable t3 connect
+Subject: [PATCH] disable t3 connect
 
 ---
  apps/desktop/src/electron/ElectronProtocol.ts | 11 +----------

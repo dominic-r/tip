@@ -1,7 +1,7 @@
-From 950007ec4b73aa96194845ab492f53078802b804 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:21:23 -0500
-Subject: [PATCH 04/14] integrate cliproxy and d5 defaults
+Subject: [PATCH] integrate cliproxy and d5 defaults
 
 ---
  apps/server/src/serverSettings.ts  | 79 ++++++++++++++++++++++++++++--

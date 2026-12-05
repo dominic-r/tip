@@ -1,7 +1,7 @@
-From fb3745cd47ec66270d42e6a3c5dc9ed982a57699 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:37:03 -0500
-Subject: [PATCH 13/14] enable Linux CoW worktrees and dk worktree delegation
+Subject: [PATCH] enable Linux CoW worktrees and dk worktree delegation
 
 ---
  .../src/environment/ServerEnvironment.ts      |   4 +-

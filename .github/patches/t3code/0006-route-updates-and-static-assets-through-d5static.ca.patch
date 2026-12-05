@@ -1,17 +1,18 @@
-From 01f5fdcc1a787ccddc5293cbfe94f3d1c2392fcd Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:23:40 -0500
-Subject: [PATCH 06/14] route updates and static assets through d5static.ca
+Subject: [PATCH] route updates and static assets through d5static.ca
 
 ---
  .../desktop/src/app/DesktopStartupRecovery.ts |  2 +-
  .../src/updates/DesktopUpdatePolicy.ts        |  4 ++--
+ apps/desktop/src/updates/DesktopUpdates.ts    |  8 +++++---
  apps/server/src/provider/ModelManifest.ts     |  3 +--
  apps/server/src/usage/UsageService.ts         | 10 ++--------
  .../web/src/components/desktopUpdate.logic.ts |  2 +-
  packages/shared/src/cliRelease.ts             | 19 ++++++++++---------
- scripts/build-desktop-artifact.ts             | 12 ++++++++----
- 7 files changed, 25 insertions(+), 27 deletions(-)
+ scripts/build-desktop-artifact.ts             | 13 +++++++++----
+ 8 files changed, 31 insertions(+), 30 deletions(-)
 
 diff --git a/apps/desktop/src/app/DesktopStartupRecovery.ts b/apps/desktop/src/app/DesktopStartupRecovery.ts
 index cfd2be6e..8ba93754 100644
@@ -40,6 +41,33 @@ index 757db831..f8f725df 100644
 +  allowNightly: false,
    message: null,
  };
+ 
+diff --git a/apps/desktop/src/updates/DesktopUpdates.ts b/apps/desktop/src/updates/DesktopUpdates.ts
+index 5482c2bb..c14dddb8 100644
+--- a/apps/desktop/src/updates/DesktopUpdates.ts
++++ b/apps/desktop/src/updates/DesktopUpdates.ts
+@@ -581,17 +581,19 @@ export const make = Effect.gen(function* () {
+     channel: DesktopUpdateChannel,
+   ) {
+     yield* Effect.annotateCurrentSpan({ channel });
+-    const allowsPrerelease = channel === "nightly";
++    // d5 tip builds carry a -d5.YYYYMMDD.N prerelease suffix on the latest channel.
++    const allowsPrerelease = true;
++    const fullChangelog = channel === "nightly";
+     yield* electronUpdater.setChannel(channel);
+     yield* electronUpdater.setAllowPrerelease(allowsPrerelease);
+     // An older build can lack migrations this one ran. Only a guarded track switch's own check
+     // may offer one.
+     yield* electronUpdater.setAllowDowngrade(false);
+-    yield* electronUpdater.setFullChangelog(allowsPrerelease);
++    yield* electronUpdater.setFullChangelog(fullChangelog);
+     yield* logUpdaterInfo("using update channel", {
+       channel,
+       allowPrerelease: allowsPrerelease,
+-      fullChangelog: allowsPrerelease,
++      fullChangelog,
+     });
+   });
  
 diff --git a/apps/server/src/provider/ModelManifest.ts b/apps/server/src/provider/ModelManifest.ts
 index 7d790b47..3b92cc41 100644
@@ -156,10 +184,10 @@ index 55d2bc76..48e627a5 100644
    }
    return undefined;
 diff --git a/scripts/build-desktop-artifact.ts b/scripts/build-desktop-artifact.ts
-index a8ddf5bf..abc86543 100644
+index a8ddf5bf..20449de1 100644
 --- a/scripts/build-desktop-artifact.ts
 +++ b/scripts/build-desktop-artifact.ts
-@@ -2873,16 +2873,20 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
+@@ -2873,16 +2873,21 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
    // Missing publish config infers a GitHub feed from tokens; staging has no repository, so manifest generation would crash.
    buildConfig.publish = null;
    if (!isDesktopPreviewVersion(version)) {
@@ -179,6 +207,7 @@ index a8ddf5bf..abc86543 100644
 +        {
 +          provider: "generic",
 +          url: "https://dl.d5static.ca/tip/t3code",
++          channel: updateChannel,
 +        },
 +      ];
      }

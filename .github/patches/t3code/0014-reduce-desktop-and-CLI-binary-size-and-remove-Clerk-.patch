@@ -1,20 +1,19 @@
-From 67d373cfa4c39eccfc17f022678899ada82c7b6a Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:37:56 -0500
-Subject: [PATCH 14/14] reduce desktop and CLI binary size and remove Clerk
- runtime
+Subject: [PATCH] reduce desktop and CLI binary size and remove Clerk runtime
 
 ---
- apps/desktop/src/app/DesktopClerk.ts          | 91 +------------------
+ apps/desktop/src/app/DesktopClerk.ts          | 91 +-----------------
  apps/desktop/src/preload.ts                   |  3 -
- .../web/src/components/device/deviceModels.ts | 36 ++------
+ .../web/src/components/device/deviceModels.ts | 36 ++-----
  apps/web/src/i18n/initializeI18n.ts           |  8 +-
  apps/web/src/main.tsx                         | 30 +-----
- scripts/build-cli-archive.ts                  |  1 +
- scripts/build-desktop-artifact.ts             | 85 +++--------------
+ scripts/build-cli-archive.ts                  | 10 +-
+ scripts/build-desktop-artifact.ts             | 94 +++++--------------
  scripts/lib/cli-external-packages.ts          | 23 ++++-
  scripts/lib/desktop-external-packages.ts      | 11 ++-
- 9 files changed, 65 insertions(+), 223 deletions(-)
+ 9 files changed, 80 insertions(+), 226 deletions(-)
 
 diff --git a/apps/desktop/src/app/DesktopClerk.ts b/apps/desktop/src/app/DesktopClerk.ts
 index e84dea47..57a68f2a 100644
@@ -297,19 +296,36 @@ index 2640ca1e..fb79118a 100644
    })
    .catch((error: unknown) => {
 diff --git a/scripts/build-cli-archive.ts b/scripts/build-cli-archive.ts
-index d55d8799..51994702 100644
+index d55d8799..d3d2001d 100644
 --- a/scripts/build-cli-archive.ts
 +++ b/scripts/build-cli-archive.ts
-@@ -220,6 +220,7 @@ const stageRuntimeExternals = Effect.fn("stageRuntimeExternals")(function* (inpu
+@@ -220,6 +220,9 @@ const stageRuntimeExternals = Effect.fn("stageRuntimeExternals")(function* (inpu
      "node_modules/.modules.yaml",
      "node_modules/.pnpm-workspace-state-v1.json",
      "node_modules/.bin",
 +    "node_modules/playwright-core/lib/vite",
++    "node_modules/playwright-core/types",
++    ...(input.platform === "win" ? [] : ["node_modules/node-pty/third_party/conpty"]),
      ...foreignPrebuilds.map((entry) => `node_modules/node-pty/prebuilds/${entry}`),
    ]) {
      yield* fs.remove(path.join(input.stageDir, entry), { recursive: true, force: true });
+@@ -253,10 +256,11 @@ const stageWebClient = Effect.fn("stageWebClient")(function* (source: string, ta
+   const fs = yield* FileSystem.FileSystem;
+   const path = yield* Path.Path;
+   yield* fs.copy(source, target);
+-  const maps = (yield* fs.readDirectory(target, { recursive: true })).filter((entry) =>
+-    entry.endsWith(".map"),
++  const cjkFontPattern = /(?:^|\/)Noto(?:Sans|Serif)(?:JP|KR|SC|TC)-.*\.zst$/;
++  const stripped = (yield* fs.readDirectory(target, { recursive: true })).filter(
++    (entry) => entry.endsWith(".map") || cjkFontPattern.test(entry),
+   );
+-  for (const entry of maps) {
++  for (const entry of stripped) {
+     yield* fs.remove(path.join(target, entry), { force: true });
+   }
+ });
 diff --git a/scripts/build-desktop-artifact.ts b/scripts/build-desktop-artifact.ts
-index abc86543..c537c89e 100644
+index 20449de1..7a0c4249 100644
 --- a/scripts/build-desktop-artifact.ts
 +++ b/scripts/build-desktop-artifact.ts
 @@ -40,7 +40,6 @@ import {
@@ -320,7 +336,7 @@ index abc86543..c537c89e 100644
  import { selectDesktopRuntimeExternalDependencies } from "./lib/desktop-external-packages.ts";
  import { resolveCatalogDependencies } from "./lib/resolve-catalog.ts";
  import { resolveTaggedSourceVersion } from "./lib/tagged-source-version.ts";
-@@ -993,6 +992,16 @@ export const DESKTOP_FILE_EXCLUSIONS = [
+@@ -993,6 +992,25 @@ export const DESKTOP_FILE_EXCLUSIONS = [
    "!**/node_modules/@anthropic-ai/claude-agent-sdk-*/**/*",
    "!**/*.map",
    "!**/*.d.cts",
@@ -334,10 +350,19 @@ index abc86543..c537c89e 100644
 +  "!**/node_modules/**/tests/**/*",
 +  "!**/node_modules/**/__tests__/**/*",
 +  "!**/node_modules/playwright-core/lib/vite/**/*",
++  "!**/node_modules/playwright-core/types/**/*",
++  "!apps/server/dist/client/assets/NotoSansJP-*.zst",
++  "!apps/server/dist/client/assets/NotoSansKR-*.zst",
++  "!apps/server/dist/client/assets/NotoSansSC-*.zst",
++  "!apps/server/dist/client/assets/NotoSansTC-*.zst",
++  "!apps/server/dist/client/assets/NotoSerifJP-*.zst",
++  "!apps/server/dist/client/assets/NotoSerifKR-*.zst",
++  "!apps/server/dist/client/assets/NotoSerifSC-*.zst",
++  "!apps/server/dist/client/assets/NotoSerifTC-*.zst",
    "!apps/desktop/resources/browser-secret",
    "!apps/desktop/resources/browser-secret/**/*",
    "!apps/desktop/prod-resources/browser-secret",
-@@ -1094,10 +1103,6 @@ export const WSL_RUNTIME_EXTRA_RESOURCES = [
+@@ -1094,10 +1112,6 @@ export const WSL_RUNTIME_EXTRA_RESOURCES = [
    WSL_RUNTIME_ARCHIVE_HASH_EXTRA_RESOURCE,
  ] as const;
  export const DESKTOP_EXTRA_RESOURCES = [
@@ -348,7 +373,7 @@ index abc86543..c537c89e 100644
    {
      from: "apps/desktop/prod-resources/resource-monitor",
      to: "resource-monitor",
-@@ -1559,7 +1564,7 @@ const stageKeyringNativeBinaries = Effect.fn("stageKeyringNativeBinaries")(funct
+@@ -1559,7 +1573,7 @@ const stageKeyringNativeBinaries = Effect.fn("stageKeyringNativeBinaries")(funct
  });
  
  // Stage pnpm-nested Clerk binaries beside index.js so the loader finds them and electron-builder unpacks them.
@@ -357,7 +382,7 @@ index abc86543..c537c89e 100644
    stageAppDir: string,
    platform: typeof BuildPlatform.Type,
    arch: typeof BuildArch.Type,
-@@ -2829,6 +2834,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
+@@ -2829,6 +2843,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
      appId: DESKTOP_APP_ID,
      productName: resolveDesktopProductName(version),
      artifactName: "T3-Code-${version}-${arch}.${ext}",
@@ -365,7 +390,7 @@ index abc86543..c537c89e 100644
      electronLanguages: [...DESKTOP_ELECTRON_LANGUAGES],
      // runAsNode stays on: the app starts its server, helpers and the `t3` shim by running this
      // binary as Node, and that mode still accepts inspector flags.
-@@ -2853,10 +2859,9 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
+@@ -2853,10 +2868,9 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
        ? { asar: { smartUnpack: false }, asarUnpack: [WINDOWS_NATIVE_ASAR_UNPACK_GLOB] }
        : {
            asarUnpack: [
@@ -377,7 +402,7 @@ index abc86543..c537c89e 100644
                : []),
            ],
          }),
-@@ -2864,7 +2869,6 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
+@@ -2864,7 +2878,6 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
        ...DESKTOP_EXTRA_RESOURCES,
        ...(platform === "linux" ? LINUX_CAPTURE_EXTRA_RESOURCES : []),
        ...(platform === "linux" ? LINUX_BROWSER_SECRET_EXTRA_RESOURCES : []),
@@ -385,7 +410,7 @@ index abc86543..c537c89e 100644
        ...(platform === "win" ? WINDOWS_SERVER_EXTRA_RESOURCES : []),
        ...(platform === "win" && wslRuntimeBundled ? WSL_RUNTIME_EXTRA_RESOURCES : []),
      ],
-@@ -4011,13 +4015,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4012,13 +4025,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
      arch: options.arch,
      verbose: options.verbose,
    });
@@ -399,7 +424,7 @@ index abc86543..c537c89e 100644
  
    yield* assertPlatformBuildResources(
      options.platform,
-@@ -4034,44 +4031,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4035,44 +4041,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
    const stageProdResourcesDir = path.join(stageAppDir, "apps/desktop/prod-resources");
    yield* fs.copy(stageResourcesDir, stageProdResourcesDir);
  
@@ -445,7 +470,7 @@ index abc86543..c537c89e 100644
  
    const stageDependencies =
      options.platform === "win"
-@@ -4096,8 +4056,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4097,8 +4066,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
      version: appVersion,
      buildVersion: appVersion,
      t3codeCommitHash: commitHash,
@@ -454,7 +479,7 @@ index abc86543..c537c89e 100644
      private: true,
      packageManager: rootPackageJson.packageManager,
      description:
-@@ -4113,12 +4071,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4114,12 +4081,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
        options.signed,
        options.mockUpdates,
        options.mockUpdateServerPort,
@@ -468,7 +493,7 @@ index abc86543..c537c89e 100644
        bundlesWslRuntime({ platform: options.platform, runtimeArchivePath: options.wslRuntime }),
        options.arch,
      ),
-@@ -4156,7 +4109,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4157,7 +4119,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
      }),
      { label: "vp install --prod", verbose: options.verbose },
    );
@@ -476,7 +501,7 @@ index abc86543..c537c89e 100644
    yield* stageKeyringNativeBinaries(stageAppDir, options.platform, options.arch);
  
    if (options.platform === "win" && windowsServerAsarPath) {
-@@ -4175,13 +4127,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4176,13 +4137,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
        verbose: options.verbose,
      });
    }
