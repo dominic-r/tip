@@ -43,6 +43,8 @@ cmake -S . -B "$b" -G Ninja \
   -DCMAKE_PREFIX_PATH="$deps" \
   -DCMAKE_CXX_FLAGS="$wasi_common_flags -fno-exceptions" \
   -DCMAKE_C_FLAGS="$wasi_common_flags" \
+  -DLEPT_TIFF_RESULT=1 \
+  -DLEPT_TIFF_RESULT__TRYRUN_OUTPUT="" \
   -DGRAPHICS_DISABLED=ON \
   -DDISABLED_LEGACY_ENGINE=ON \
   -DBUILD_TRAINING_TOOLS=OFF \
