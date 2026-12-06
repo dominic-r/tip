@@ -12,6 +12,11 @@ cat > "$wasi_shim" <<'EOF'
 #include <errno.h>
 static inline int mkstemp(char *t) { (void)t; errno = ENOSYS; return -1; }
 EOF
+wasi_stubs="$deps/wasi_stubs.cpp"
+cat > "$wasi_stubs" <<'EOF'
+#include <cerrno>
+extern "C" int system(const char *cmd) { (void)cmd; errno = ENOSYS; return -1; }
+EOF
 
 # Build minimal leptonica (raw pixel buffers only; no external image codecs needed).
 lept_tag=$(git ls-remote --tags --refs https://github.com/DanBloomberg/leptonica | sed 's#.*refs/tags/##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
@@ -97,6 +102,7 @@ mkdir -p "$stage/$n/include/tesseract"
   -Wl,--export=TessBaseAPIEnd \
   -Wl,--export=TessBaseAPIDelete \
   -o "$stage/$n/tesseract.wasm" \
+  "$wasi_stubs" \
   "$b/libtesseract.a" \
   "$deps/lib/libleptonica.a" \
   -lwasi-emulated-mman -lwasi-emulated-process-clocks -lwasi-emulated-signal
