@@ -180,11 +180,11 @@ index f528aa4f..cca157ad 100644
  function runDk(
 diff --git a/apps/server/src/workspace/T3HelperSearchIndex.ts b/apps/server/src/workspace/T3HelperSearchIndex.ts
 new file mode 100644
-index 00000000..914f4c39
+index 00000000..5eaaaed0
 --- /dev/null
 +++ b/apps/server/src/workspace/T3HelperSearchIndex.ts
 @@ -0,0 +1,372 @@
-+// @effect-diagnostics nodeBuiltinImport:off - Talks to the bundled Go t3-helper search daemon over stdio NDJSON.
++// @effect-diagnostics nodeBuiltinImport:off deterministicKeys:off globalTimers:off - Talks to the bundled Go t3-helper search daemon over stdio NDJSON.
 +import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 +import * as NodeReadline from "node:readline";
 +
