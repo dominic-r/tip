@@ -61,7 +61,8 @@ jobs=$(getconf _NPROCESSORS_ONLN)
 
 native=
 host=()
-cc=(cc)
+# GMP 6.3.0's configure uses K&R-style prototypes (`void g(){}`) that GCC 15 rejects under C23.
+cc=(cc -std=gnu17)
 fat=()
 case "$PLATFORM_ARCH" in
   amd64) want=x86_64; fat=(--enable-fat) ;;
@@ -69,7 +70,7 @@ case "$PLATFORM_ARCH" in
 esac
 [ "$(uname -m | sed s/aarch64/arm64/)" != "$want" ] || native=1
 if [ -z "$native" ]; then
-  cc=(cc -arch x86_64)
+  cc=(cc -std=gnu17 -arch x86_64)
   host=(--host=x86_64-apple-darwin --build=aarch64-apple-darwin)
 fi
 
