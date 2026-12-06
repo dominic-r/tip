@@ -8,13 +8,13 @@ Subject: [PATCH] use bundled t3-helper for search and worktrees and strip fff
  apps/server/src/cli/config.ts                 |   2 +
  apps/server/src/t3HelperBinary.ts             | 111 ++++++
  apps/server/src/vcs/dkWorktree.ts             |   5 +-
- .../src/workspace/T3HelperSearchIndex.ts      | 372 ++++++++++++++++++
+ .../src/workspace/T3HelperSearchIndex.ts      | 373 ++++++++++++++++++
  apps/server/src/workspace/WorkspaceEntries.ts |   2 +-
  scripts/build-cli-archive.ts                  |  14 +-
  scripts/build-desktop-artifact.ts             |   8 +-
  scripts/lib/cli-external-packages.ts          |   3 +
  scripts/lib/desktop-external-packages.ts      |   2 +
- 9 files changed, 504 insertions(+), 15 deletions(-)
+ 9 files changed, 505 insertions(+), 15 deletions(-)
  create mode 100644 apps/server/src/t3HelperBinary.ts
  create mode 100644 apps/server/src/workspace/T3HelperSearchIndex.ts
 
@@ -180,10 +180,10 @@ index f528aa4f..cca157ad 100644
  function runDk(
 diff --git a/apps/server/src/workspace/T3HelperSearchIndex.ts b/apps/server/src/workspace/T3HelperSearchIndex.ts
 new file mode 100644
-index 00000000..5eaaaed0
+index 00000000..0122d403
 --- /dev/null
 +++ b/apps/server/src/workspace/T3HelperSearchIndex.ts
-@@ -0,0 +1,372 @@
+@@ -0,0 +1,373 @@
 +// @effect-diagnostics nodeBuiltinImport:off deterministicKeys:off globalTimers:off - Talks to the bundled Go t3-helper search daemon over stdio NDJSON.
 +import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 +import * as NodeReadline from "node:readline";
@@ -315,10 +315,11 @@ index 00000000..5eaaaed0
 +      throw new Error("Bundled t3-helper binary was not found for workspace search.");
 +    }
 +    const child = spawn(binary, ["search", "serve"], {
-+      stdio: ["pipe", "pipe", "ignore"],
++      stdio: ["pipe", "pipe", "pipe"],
 +      windowsHide: true,
 +    });
 +    child.unref();
++    child.stderr.resume();
 +    child.stdin.on("error", () => {
 +      // Handled by per-write callback and child exit listener.
 +    });
