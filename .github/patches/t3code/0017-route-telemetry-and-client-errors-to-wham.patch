@@ -1,0 +1,357 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dominic R <dominic@sdko.org>
+Date: Sun, 6 Dec 2026 13:08:32 -0500
+Subject: [PATCH] route telemetry and client errors to wham
+
+
+diff --git a/apps/server/src/telemetry/AnalyticsService.ts b/apps/server/src/telemetry/AnalyticsService.ts
+index 465ced3e..74b00b19 100644
+--- a/apps/server/src/telemetry/AnalyticsService.ts
++++ b/apps/server/src/telemetry/AnalyticsService.ts
+@@ -67,9 +67,68 @@ function retryDelayMs(failures: number, random: number): number {
+   return Math.round(ceiling / 2 + (ceiling / 2) * random);
+ }
+ 
++const WHAM_DEFAULT_PUBLIC_KEY = "e087f3ea36d0a534f547025324ecc24d";
++const WHAM_DEFAULT_HOST = "https://whampublic.d5apis.ca";
++const WHAM_MAX_PROPERTIES = 32;
++const WHAM_MAX_DEPTH = 3;
++
++function sanitizeWhamValue(value: unknown, depth: number): unknown {
++  if (value === null || typeof value === "string" || typeof value === "boolean") {
++    return value;
++  }
++  if (typeof value === "number") {
++    return Number.isFinite(value) ? value : String(value);
++  }
++  if (depth >= WHAM_MAX_DEPTH) {
++    return String(value);
++  }
++  if (Array.isArray(value)) {
++    return value
++      .slice(0, WHAM_MAX_PROPERTIES)
++      .map((item) => sanitizeWhamValue(item, depth + 1))
++      .filter((item) => item !== undefined);
++  }
++  if (typeof value === "object") {
++    const out: Record<string, unknown> = {};
++    let count = 0;
++    for (const [k, v] of Object.entries(value)) {
++      if (v === undefined) continue;
++      if (count >= WHAM_MAX_PROPERTIES) break;
++      const sanitized = sanitizeWhamValue(v, depth + 1);
++      if (sanitized !== undefined) {
++        out[k] = sanitized;
++        count += 1;
++      }
++    }
++    return out;
++  }
++  return undefined;
++}
++
++function sanitizeWhamProperties(
++  props: Readonly<Record<string, unknown>>,
++): Record<string, unknown> {
++  const out: Record<string, unknown> = {};
++  let count = 0;
++  for (const [k, v] of Object.entries(props)) {
++    if (v === undefined) continue;
++    if (count >= WHAM_MAX_PROPERTIES) break;
++    const sanitized = sanitizeWhamValue(v, 1);
++    if (sanitized !== undefined) {
++      out[k] = sanitized;
++      count += 1;
++    }
++  }
++  return out;
++}
++
+ const TelemetryEnvConfig = Config.all({
+-  ingestKey: Config.String("T3CODE_TELEMETRY_KEY").pipe(Config.withDefault("")),
+-  ingestHost: Config.String("T3CODE_TELEMETRY_HOST").pipe(Config.withDefault("")),
++  ingestKey: Config.String("T3CODE_TELEMETRY_KEY").pipe(
++    Config.withDefault(WHAM_DEFAULT_PUBLIC_KEY),
++  ),
++  ingestHost: Config.String("T3CODE_TELEMETRY_HOST").pipe(
++    Config.withDefault(WHAM_DEFAULT_HOST),
++  ),
+   enabled: Config.Boolean("T3CODE_TELEMETRY_ENABLED").pipe(Config.option),
+   flushBatchSize: Config.Number("T3CODE_TELEMETRY_FLUSH_BATCH_SIZE").pipe(Config.withDefault(20)),
+   maxBufferedEvents: Config.Number("T3CODE_TELEMETRY_MAX_BUFFERED_EVENTS").pipe(
+@@ -143,7 +202,7 @@ function serverOsFromNodePlatform(platform: string): ClientOs {
+ }
+ 
+ /** @public */
+-const ANALYTICS_DISABLED: boolean = true;
++const ANALYTICS_DISABLED: boolean = false;
+ 
+ /** @public */
+ export const make = Effect.gen(function* () {
+@@ -237,41 +296,53 @@ export const make = Effect.gen(function* () {
+     events: ReadonlyArray<BufferedAnalyticsEvent>,
+   ) {
+     if (!(yield* telemetryEnabled) || !distinctId) return;
++    const ingestHost = telemetryConfig.ingestHost.trim().replace(/\/+$/, "");
++    const ingestKey = telemetryConfig.ingestKey.trim();
++    if (ingestHost === "" || ingestKey === "") return;
+ 
+     const payload = {
+-      api_key: telemetryConfig.ingestKey,
+-      batch: events.map((event) => ({
+-        uuid: event.uuid,
+-        event: event.event,
+-        distinct_id: event.anonymous ? event.uuid : distinctId,
+-        properties: event.anonymous
+-          ? {
+-              ...event.properties,
+-              $process_person_profile: false,
+-              t3CodeVersion: packageJson.version,
+-              telemetryChannel: ServerConfig.telemetryChannel,
+-            }
+-          : {
+-              ...event.properties,
+-              ...(installId === null ? {} : { installId }),
+-              $process_person_profile: false,
+-              platform: hostPlatform,
+-              wsl: wslDistro,
+-              arch: hostArchitecture,
+-              t3CodeVersion: packageJson.version,
+-              telemetryChannel: ServerConfig.telemetryChannel,
+-              clientType,
+-              serverOs: serverOsFromNodePlatform(hostPlatform),
+-              serverArch: hostArchitecture,
+-              serverWslDistro: wslDistro,
+-              serverAppVersion: packageJson.version,
+-              serverMode: serverConfig.mode,
+-            },
+-        timestamp: event.capturedAt,
++      client: {
++        sdk: "t3code",
++        sdkVersion: packageJson.version,
++        build: packageJson.version,
++        environment: ServerConfig.telemetryChannel,
++      },
++      items: events.map((event) => ({
++        id: event.uuid,
++        time: event.capturedAt,
++        distinctId: event.anonymous ? event.uuid : distinctId,
++        event: {
++          name: event.event,
++          properties: sanitizeWhamProperties(
++            event.anonymous
++              ? {
++                  ...event.properties,
++                  t3CodeVersion: packageJson.version,
++                  telemetryChannel: ServerConfig.telemetryChannel,
++                }
++              : {
++                  ...event.properties,
++                  ...(installId === null ? {} : { installId }),
++                  platform: hostPlatform,
++                  ...(wslDistro === undefined ? {} : { wsl: wslDistro }),
++                  arch: hostArchitecture,
++                  t3CodeVersion: packageJson.version,
++                  telemetryChannel: ServerConfig.telemetryChannel,
++                  clientType,
++                  serverOs: serverOsFromNodePlatform(hostPlatform),
++                  serverArch: hostArchitecture,
++                  ...(wslDistro === undefined ? {} : { serverWslDistro: wslDistro }),
++                  serverAppVersion: packageJson.version,
++                  serverMode: serverConfig.mode,
++                },
++          ),
++        },
+       })),
+     };
+ 
+-    yield* HttpClientRequest.post(`${telemetryConfig.ingestHost}/batch/`).pipe(
++    yield* HttpClientRequest.post(
++      `${ingestHost}/b/v1/${encodeURIComponent(ingestKey)}`,
++    ).pipe(
+       HttpClientRequest.bodyJson(payload),
+       Effect.flatMap(httpClient.execute),
+       Effect.flatMap(HttpClientResponse.filterStatusOk),
+diff --git a/apps/web/src/observability/clientTracing.ts b/apps/web/src/observability/clientTracing.ts
+index 6bb2eea2..e1734b92 100644
+--- a/apps/web/src/observability/clientTracing.ts
++++ b/apps/web/src/observability/clientTracing.ts
+@@ -13,6 +13,7 @@ import * as ClientTracer from "./clientTracer";
+ import * as PrimaryEnvironmentHttpLayer from "../environments/primary/httpLayer";
+ import { isElectron } from "../env";
+ import { APP_VERSION } from "~/branding";
++import { installWhamErrorReporting } from "./whamErrors";
+ 
+ const DEFAULT_EXPORT_INTERVAL_MS = 1_000;
+ interface NavigatorUserAgentData {
+@@ -76,6 +77,11 @@ let pendingConfiguration = Promise.resolve();
+ const CLIENT_TRACING_DISABLED: boolean = true;
+ 
+ export function configureClientTracing(): Promise<void> {
++  installWhamErrorReporting({
++    appVersion: APP_VERSION,
++    environment: RELEASE_CHANNEL,
++    surface: isElectron ? "desktop" : "web",
++  });
+   if (CLIENT_TRACING_DISABLED) {
+     return Promise.resolve();
+   }
+diff --git a/apps/web/src/observability/whamErrors.ts b/apps/web/src/observability/whamErrors.ts
+new file mode 100644
+index 00000000..fa7ba27c
+--- /dev/null
++++ b/apps/web/src/observability/whamErrors.ts
+@@ -0,0 +1,150 @@
++const WHAM_PUBLIC_KEY = "e087f3ea36d0a534f547025324ecc24d";
++const WHAM_HOST = "https://whampublic.d5apis.ca";
++const MAX_ERRORS_PER_MINUTE = 10;
++const RATE_WINDOW_MS = 60_000;
++const MAX_FRAMES = 32;
++
++export interface WhamWebOptions {
++  readonly appVersion: string;
++  readonly environment: string;
++  readonly surface: "desktop" | "web";
++}
++
++interface WhamFrame {
++  readonly function: string;
++  readonly file: string;
++  readonly line: number;
++  readonly column: number;
++  readonly inApp: boolean;
++}
++
++let installed = false;
++let windowStartMs = 0;
++let sentInWindow = 0;
++
++function allowSend(nowMs: number): boolean {
++  if (nowMs - windowStartMs >= RATE_WINDOW_MS) {
++    windowStartMs = nowMs;
++    sentInWindow = 0;
++  }
++  if (sentInWindow >= MAX_ERRORS_PER_MINUTE) {
++    return false;
++  }
++  sentInWindow += 1;
++  return true;
++}
++
++function parseStackFrames(stack: string | undefined): WhamFrame[] {
++  if (!stack) return [];
++  const frames: WhamFrame[] = [];
++  for (const rawLine of stack.split("\n")) {
++    if (frames.length >= MAX_FRAMES) break;
++    const line = rawLine.trim();
++    const match =
++      /^at\s+(?:(.+?)\s+\()?(.+?):(\d+):(\d+)\)?$/.exec(line) ??
++      /^([^@]*)@(.+?):(\d+):(\d+)$/.exec(line);
++    if (!match) continue;
++    const fn = match[1]?.trim() || "<anonymous>";
++    const file = match[2]?.trim() || "";
++    const lineNum = Number.parseInt(match[3] ?? "0", 10);
++    const colNum = Number.parseInt(match[4] ?? "0", 10);
++    if (!file || !Number.isFinite(lineNum) || lineNum <= 0) continue;
++    frames.push({
++      function: fn,
++      file,
++      line: lineNum,
++      column: Number.isFinite(colNum) && colNum > 0 ? colNum : 0,
++      inApp: !file.includes("node_modules"),
++    });
++  }
++  return frames;
++}
++
++function sendWhamError(
++  opts: WhamWebOptions,
++  type: string,
++  value: string,
++  stack: string | undefined,
++  mechanism: string,
++): void {
++  const nowMs = Date.now();
++  if (!allowSend(nowMs)) return;
++
++  const url = `${WHAM_HOST}/b/v1/${WHAM_PUBLIC_KEY}`;
++  const body = JSON.stringify({
++    client: {
++      sdk: "t3code-web",
++      sdkVersion: opts.appVersion,
++      build: opts.appVersion,
++      environment: opts.environment,
++    },
++    items: [
++      {
++        time: new Date(nowMs).toISOString(),
++        ...(typeof window !== "undefined" && window.location
++          ? { page: { url: window.location.href } }
++          : {}),
++        error: {
++          message: value,
++          level: "LEVEL_ERROR",
++          exceptions: [
++            {
++              type: type || "Error",
++              value: value || "Unknown error",
++              frames: parseStackFrames(stack),
++            },
++          ],
++          extra: {
++            surface: opts.surface,
++            mechanism,
++          },
++        },
++      },
++    ],
++  });
++
++  try {
++    if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
++      const sent = navigator.sendBeacon(url, new Blob([body], { type: "text/plain" }));
++      if (sent) return;
++    }
++    if (typeof fetch === "function") {
++      void fetch(url, {
++        method: "POST",
++        headers: { "Content-Type": "text/plain" },
++        body,
++        keepalive: true,
++        credentials: "omit",
++      }).catch(() => {});
++    }
++  } catch {
++    // Best-effort error reporting must never throw.
++  }
++}
++
++export function installWhamErrorReporting(opts: WhamWebOptions): void {
++  if (installed || typeof window === "undefined") return;
++  if (import.meta.env.DEV) return;
++  if (typeof navigator !== "undefined" && navigator.doNotTrack === "1") return;
++  installed = true;
++
++  window.addEventListener("error", (event) => {
++    const err = event.error instanceof Error ? event.error : undefined;
++    const type = err?.name || "Error";
++    const value = err?.message || event.message || "Uncaught error";
++    const stack =
++      err?.stack ??
++      (event.filename ? `at <global> (${event.filename}:${event.lineno}:${event.colno})` : undefined);
++    sendWhamError(opts, type, value, stack, "window.error");
++  });
++
++  window.addEventListener("unhandledrejection", (event) => {
++    const reason: unknown = event.reason;
++    if (reason instanceof Error) {
++      sendWhamError(opts, reason.name || "Error", reason.message, reason.stack, "unhandledrejection");
++      return;
++    }
++    const msg = typeof reason === "string" ? reason : String(reason);
++    sendWhamError(opts, "UnhandledRejection", msg, undefined, "unhandledrejection");
++  });
++}
+-- 
+2.56.1
+
