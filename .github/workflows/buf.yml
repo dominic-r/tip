@@ -1,0 +1,87 @@
+name: buf
+
+on:
+  schedule:
+    - cron: '30 12 * * *'
+  workflow_dispatch:
+
+# write only in the release job, the one job that runs nothing from upstream
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.v.outputs.sha }}
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: v
+        uses: ./.github/actions/resolve-version
+        with:
+          repo: https://github.com/bufbuild/buf
+          tags: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+          token: ${{ github.token }}
+          stamp: echo buf-$TAG-d5.$DATE
+
+  build:
+    needs: version
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux/amd64, linux/arm64, darwin/arm64, darwin/amd64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - uses: ./.github/actions/build
+        with:
+          repo: https://github.com/bufbuild/buf
+          sha: ${{ needs.version.outputs.sha }}
+          version: ${{ needs.version.outputs.version }}
+          platforms: ${{ matrix.platform }}
+          pack: bash "$GITHUB_WORKSPACE/.github/scripts/buf/pack.sh"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ strategy.job-index }}
+          path: dist/*.tar.gz
+
+  release:
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    needs: [version, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      GHE_TOKEN: ${{ secrets.GHE_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: ./.github/actions/release
+        with:
+          tag: ${{ needs.version.outputs.tag }}
+          notes: buf ${{ needs.version.outputs.sha }}
+          token: ${{ github.token }}
+      - if: env.GHE_TOKEN != ''
+        uses: ./.github/actions/mirror-ghe
+        with:
+          repo: d5/tip
+          tag: ${{ needs.version.outputs.tag }}
+          notes: buf ${{ needs.version.outputs.sha }}
+          token: ${{ env.GHE_TOKEN }}
