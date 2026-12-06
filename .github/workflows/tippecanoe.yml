@@ -45,13 +45,13 @@ jobs:
           persist-credentials: false
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev zlib1g-dev
-      - uses: ./.github/actions/build
+      - uses: ./.github/actions/bazel-build
         with:
+          target: tippecanoe
           repo: https://github.com/felt/tippecanoe
           sha: ${{ needs.version.outputs.sha }}
           version: ${{ needs.version.outputs.version }}
           platforms: ${{ matrix.platform }}
-          pack: bash "$GITHUB_WORKSPACE/.github/scripts/tippecanoe/pack.sh"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ strategy.job-index }}

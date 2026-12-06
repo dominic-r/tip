@@ -1,0 +1,42 @@
+{
+  "bazel-remote": {
+    "repo": "buchgr/bazel-remote",
+    "sha": "7586516bfab045373eeece55048e441976fc8a27"
+  },
+  "buf": {
+    "repo": "bufbuild/buf",
+    "sha": "494aebd61a97f37ecc89458445b1a659d9d23633"
+  },
+  "ggml": {
+    "repo": "ggml-org/llama.cpp",
+    "sha": "0c602eb629d974b6aa6642bb83a98a49a2a172c3"
+  },
+  "headscale": {
+    "repo": "juanfont/headscale",
+    "sha": "5aeae67c551d681f79e14be45eddac093c604de8"
+  },
+  "pmtiles": {
+    "repo": "protomaps/go-pmtiles",
+    "sha": "a3e4951ea6a0477b784c27c1dcbfd9c130878c5a"
+  },
+  "protoc": {
+    "repo": "protocolbuffers/protobuf",
+    "sha": "2c74169b34066ceb8ddb6b882fcb3fb32d737a55"
+  },
+  "quickjs": {
+    "repo": "quickjs-ng/quickjs",
+    "sha": "d7215b0ad3fc2c562e8317fd9bca058fd4863804"
+  },
+  "restic": {
+    "repo": "restic/restic",
+    "sha": "9c88ff768f10c192dc6a87619a65a16374080e33"
+  },
+  "tesseract": {
+    "repo": "tesseract-ocr/tesseract",
+    "sha": "4292f6890aa86ef64eba32090358f40f69dd6d28"
+  },
+  "tippecanoe": {
+    "repo": "felt/tippecanoe",
+    "sha": "68ab8dcc229f95b8b25877697d5e8d66783af503"
+  }
+}

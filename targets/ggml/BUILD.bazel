@@ -1,0 +1,13 @@
+load("//bazel:defs.bzl", "tip_package")
+
+tip_package(
+    name = "ggml",
+    platforms = [
+        "linux/amd64",
+        "linux/arm64",
+        "darwin/arm64",
+        "darwin/amd64",
+    ],
+    use_cmake = True,
+    use_ninja = True,
+)

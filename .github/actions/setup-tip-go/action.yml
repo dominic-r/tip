@@ -27,6 +27,7 @@ runs:
         mkdir -p "$root"
         tar -xzf "$archive" -C "$root"
         echo "GOROOT=$root/go" >> "$GITHUB_ENV"
+        echo "TIP_GO_ROOT=$root/go" >> "$GITHUB_ENV"
         echo "GOTOOLCHAIN=local" >> "$GITHUB_ENV"
         echo "$root/go/bin" >> "$GITHUB_PATH"
         "$root/go/bin/go" version

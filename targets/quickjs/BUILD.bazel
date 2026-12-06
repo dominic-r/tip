@@ -1,0 +1,11 @@
+load("//bazel:defs.bzl", "tip_package")
+
+tip_package(
+    name = "quickjs",
+    platforms = ["wasi/wasm32"],
+    smoke_target = "wasi_wasm32",
+    smoke_test = "smoke_test.sh",
+    use_cmake = True,
+    use_ninja = True,
+    use_wasi = True,
+)

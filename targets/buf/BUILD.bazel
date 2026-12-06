@@ -1,0 +1,14 @@
+load("//bazel:defs.bzl", "tip_package")
+
+tip_package(
+    name = "buf",
+    platforms = [
+        "linux/amd64",
+        "linux/arm64",
+        "darwin/arm64",
+        "darwin/amd64",
+    ],
+    requires_network = True,
+    smoke_test = "smoke_test.sh",
+    use_go = True,
+)

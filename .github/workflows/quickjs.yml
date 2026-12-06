@@ -35,14 +35,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: bash .github/scripts/quickjs/wasi-sdk.sh
-      - uses: ./.github/actions/build
+      - uses: ./.github/actions/bazel-build
         with:
+          target: quickjs
           repo: https://github.com/quickjs-ng/quickjs
           sha: ${{ needs.version.outputs.sha }}
           version: ${{ needs.version.outputs.version }}
           platforms: wasi/wasm32
-          pack: bash "$GITHUB_WORKSPACE/.github/scripts/quickjs/pack.sh"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: wasm

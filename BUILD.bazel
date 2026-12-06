@@ -1,0 +1,7 @@
+# Root package of dominic-r/tip.
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "LICENSE",
+    "README.md",
+])

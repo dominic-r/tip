@@ -1,0 +1,92 @@
+name: bazel-build
+description: fetch an upstream commit, build it cleanly with Bazel (no remote/disk action cache), run smoke tests, and write reproducible tarballs into dist/
+
+inputs:
+  target:
+    description: Bazel target folder under targets/ (e.g. buf, tesseract, protoc)
+    required: true
+  repo:
+    description: upstream git url
+    required: true
+  sha:
+    description: upstream commit to build
+    required: true
+  version:
+    description: version stamp, embedded into tarball prefix and build metadata
+    required: true
+  platforms:
+    description: space-separated os/arch list (e.g. "linux/amd64" or "darwin/arm64 darwin/amd64")
+    required: true
+  smoke:
+    description: run //targets/<target>:smoke when a built platform matches the host or is wasi/wasm32
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    # Cache ONLY Bazel's --repository_cache (SHA-256-verified downloaded toolchains & archives).
+    # Never cache compiled build outputs: every release is built from scratch on this runner.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/bazel-repo-cache
+        key: bazel-repo-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('MODULE.bazel', 'bazel/toolchains.bzl') }}
+        restore-keys: |
+          bazel-repo-cache-${{ runner.os }}-${{ runner.arch }}-
+
+    - shell: bash
+      env:
+        REPO: ${{ inputs.repo }}
+        SHA: ${{ inputs.sha }}
+      run: |
+        set -euo pipefail
+        rm -rf src
+        git init -q src
+        git -C src fetch -q --depth 1 "$REPO" "$SHA"
+        git -C src checkout -q FETCH_HEAD
+
+    - shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        SHA: ${{ inputs.sha }}
+        VERSION: ${{ inputs.version }}
+        PLATFORMS: ${{ inputs.platforms }}
+        SMOKE: ${{ inputs.smoke }}
+      run: |
+        set -euo pipefail
+        bazel_bin=$(command -v bazelisk || command -v bazel || true)
+        if [ -z "$bazel_bin" ]; then
+          echo "bazelisk or bazel must be installed on the runner" >&2
+          exit 1
+        fi
+
+        repo_args=(
+          --config=ci
+          "--repo_env=TIP_TARGET=$TARGET"
+          "--repo_env=TIP_SRC_DIR=$GITHUB_WORKSPACE/src"
+          "--repo_env=TIP_VERSION=$VERSION"
+          "--repo_env=TIP_UPSTREAM_SHA=$SHA"
+        )
+
+        host_os=$(uname -s | tr '[:upper:]' '[:lower:]')
+        host_arch=$(uname -m)
+        case "$host_arch" in
+          x86_64|amd64) host_arch=amd64 ;;
+          aarch64|arm64) host_arch=arm64 ;;
+        esac
+
+        mkdir -p "$GITHUB_WORKSPACE/dist"
+        run_smoke=false
+        for p in $PLATFORMS; do
+          os=${p%/*}
+          arch=${p#*/}
+          label="${os}_${arch}"
+          "$bazel_bin" build "${repo_args[@]}" "//targets/$TARGET:$label"
+          cp -f "bazel-bin/targets/$TARGET/$label.tar.gz" "$GITHUB_WORKSPACE/dist/$VERSION.${os}-${arch}.tar.gz"
+          if [ "$p" = "wasi/wasm32" ] || [ "$p" = "$host_os/$host_arch" ]; then
+            run_smoke=true
+          fi
+        done
+
+        if [ "$SMOKE" = "true" ] && [ "$run_smoke" = "true" ]; then
+          "$bazel_bin" test "${repo_args[@]}" "//targets/$TARGET:smoke"
+        fi
