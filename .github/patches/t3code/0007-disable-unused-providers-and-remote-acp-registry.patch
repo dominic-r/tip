@@ -3,10 +3,6 @@ From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:24:22 -0500
 Subject: [PATCH] disable unused providers and remote acp registry
 
----
- apps/server/src/provider/builtInDrivers.ts    | 34 +++++--------------
- .../src/server/AcpRegistrySupport.ts          |  9 ++++-
- 2 files changed, 16 insertions(+), 27 deletions(-)
 
 diff --git a/apps/server/src/provider/builtInDrivers.ts b/apps/server/src/provider/builtInDrivers.ts
 index 448c563b..fdf96f2c 100644
@@ -99,3 +95,6 @@ index 2614e956..b7e8df5d 100644
      yield* assertHttpsUrl(registryUrl, "ACP Registry index URL must use HTTPS.");
      const response = yield* httpClient.execute(HttpClientRequest.get(registryUrl)).pipe(
        Effect.flatMap(HttpClientResponse.filterStatusOk),
+-- 
+2.56.1
+

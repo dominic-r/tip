@@ -4,19 +4,6 @@ Date: Sun, 6 Dec 2026 00:05:03 -0500
 Subject: [PATCH] use bundled t3-helper for search and worktrees and strip fff
  and betteroffice wasm
 
----
- apps/server/src/cli/config.ts                 |   2 +
- apps/server/src/t3HelperBinary.ts             | 111 ++++++
- apps/server/src/vcs/dkWorktree.ts             |   5 +-
- .../src/workspace/T3HelperSearchIndex.ts      | 373 ++++++++++++++++++
- apps/server/src/workspace/WorkspaceEntries.ts |   2 +-
- scripts/build-cli-archive.ts                  |  14 +-
- scripts/build-desktop-artifact.ts             |   8 +-
- scripts/lib/cli-external-packages.ts          |   3 +
- scripts/lib/desktop-external-packages.ts      |   2 +
- 9 files changed, 505 insertions(+), 15 deletions(-)
- create mode 100644 apps/server/src/t3HelperBinary.ts
- create mode 100644 apps/server/src/workspace/T3HelperSearchIndex.ts
 
 diff --git a/apps/server/src/cli/config.ts b/apps/server/src/cli/config.ts
 index a1c0e47d..a8a02038 100644
@@ -646,10 +633,10 @@ index 7a0c4249..a1a3d183 100644
    const sidecarPatchedDependencies = createStagePatchedDependencies(
      input.patchedDependencies,
 diff --git a/scripts/lib/cli-external-packages.ts b/scripts/lib/cli-external-packages.ts
-index 3c4f296c..76b93c78 100644
+index 2e3ca777..7891abe1 100644
 --- a/scripts/lib/cli-external-packages.ts
 +++ b/scripts/lib/cli-external-packages.ts
-@@ -53,6 +53,9 @@ export function shouldBundleCliDependency(id: string): boolean {
+@@ -60,6 +60,9 @@ export function shouldBundleCliDependency(id: string): boolean {
  
  const DISABLED_STAGED_CLI_EXTERNAL_PREFIXES = [
    "@cursor/sdk",
@@ -672,3 +659,6 @@ index 33478626..56388427 100644
  ] as const;
  
  export function selectDesktopRuntimeExternalDependencies(
+-- 
+2.56.1
+

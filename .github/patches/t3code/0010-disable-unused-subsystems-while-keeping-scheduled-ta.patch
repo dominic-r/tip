@@ -3,18 +3,12 @@ From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:27:50 -0500
 Subject: [PATCH] disable unused subsystems while keeping scheduled tasks
 
----
- apps/server/src/mcp/McpHttpServer.ts               | 12 ++++--------
- apps/server/src/mcp/toolkits/pullRequests/tools.ts |  6 ++++--
- apps/server/src/triage/TriageService.ts            |  6 ++++++
- apps/web/src/components/mcp/mcpApps.ts             |  4 +++-
- 4 files changed, 17 insertions(+), 11 deletions(-)
 
 diff --git a/apps/server/src/mcp/McpHttpServer.ts b/apps/server/src/mcp/McpHttpServer.ts
-index 9e767395..ed9c4a25 100644
+index a82fcd2d..7025ba52 100644
 --- a/apps/server/src/mcp/McpHttpServer.ts
 +++ b/apps/server/src/mcp/McpHttpServer.ts
-@@ -1546,7 +1546,7 @@ export const layerOrchestratorToolkit = toolkitRegistration(
+@@ -1572,7 +1572,7 @@ export const layerOrchestratorToolkit = toolkitRegistration(
  ).pipe(Layer.provide(OrchestratorMcpService.layer), Layer.provide(ThreadMetadataMcpService.layer));
  
  export const layerThreadToolkit = toolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
@@ -23,7 +17,7 @@ index 9e767395..ed9c4a25 100644
  
  export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHandlers.layer);
  
-@@ -1565,14 +1565,14 @@ const layerEnvironmentToolkit = toolkitRegistration(
+@@ -1591,14 +1591,14 @@ const layerEnvironmentToolkit = toolkitRegistration(
    EnvironmentHandlers.layer,
  ).pipe(Layer.provide(ThreadCommandExecutor.layer));
  
@@ -40,7 +34,7 @@ index 9e767395..ed9c4a25 100644
    Layer.provide(
      Layer.unwrap(
        Effect.map(McpServer.McpServer, (server) =>
-@@ -1638,22 +1638,18 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
+@@ -1664,22 +1664,18 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
      registrations,
    }).pipe(Layer.provide(layerMcpAuthMiddleware));
  
@@ -65,10 +59,10 @@ index 9e767395..ed9c4a25 100644
    layerMessageToolkit,
  );
 diff --git a/apps/server/src/mcp/toolkits/pullRequests/tools.ts b/apps/server/src/mcp/toolkits/pullRequests/tools.ts
-index c199f620..0fbe22e3 100644
+index dae2b131..ddb5f6e1 100644
 --- a/apps/server/src/mcp/toolkits/pullRequests/tools.ts
 +++ b/apps/server/src/mcp/toolkits/pullRequests/tools.ts
-@@ -499,7 +499,8 @@ const WritePullRequestGuidesTool = Tool.make("write_pull_request_guides", {
+@@ -495,7 +495,8 @@ const WritePullRequestGuidesTool = Tool.make("write_pull_request_guides", {
    .annotate(Tool.Readonly, false)
    .annotate(Tool.Destructive, false)
    .annotate(Tool.Idempotent, false)
@@ -78,7 +72,7 @@ index c199f620..0fbe22e3 100644
  
  const ReadPullRequestGuideTool = Tool.make("read_pull_request_guide", {
    description:
-@@ -516,7 +517,8 @@ const ReadPullRequestGuideTool = Tool.make("read_pull_request_guide", {
+@@ -512,7 +513,8 @@ const ReadPullRequestGuideTool = Tool.make("read_pull_request_guide", {
    .annotate(Tool.Readonly, true)
    .annotate(Tool.Destructive, false)
    .annotate(Tool.Idempotent, true)
@@ -129,3 +123,6 @@ index 91c39817..7407d48d 100644
  /** The "Something else…" choice: the URL and general steps only. */
  export const OTHER_MCP_APP_STEPS = [msg("Add a remote MCP server with OAuth.")] as const;
  
+-- 
+2.56.1
+

@@ -3,16 +3,9 @@ From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:19:40 -0500
 Subject: [PATCH] disable t3 connect
 
----
- apps/desktop/src/electron/ElectronProtocol.ts | 11 +----------
- apps/server/src/cloud/ConnectReachability.ts  | 14 +++++++++++++-
- apps/server/src/cloud/npmRelease.ts           |  2 ++
- apps/server/src/cloud/publicConfig.ts         |  6 +-----
- apps/web/src/cloud/publicConfig.ts            | 17 +++++++++++++++++
- 5 files changed, 34 insertions(+), 16 deletions(-)
 
 diff --git a/apps/desktop/src/electron/ElectronProtocol.ts b/apps/desktop/src/electron/ElectronProtocol.ts
-index 43208638..5b39da34 100644
+index 33acd33e..6f671e3d 100644
 --- a/apps/desktop/src/electron/ElectronProtocol.ts
 +++ b/apps/desktop/src/electron/ElectronProtocol.ts
 @@ -67,16 +67,7 @@ export class ElectronProtocol extends Context.Service<
@@ -34,10 +27,10 @@ index 43208638..5b39da34 100644
    // User-configured environment origins are unknown here, so allow supported network schemes.
    // GLTFLoader fetches embedded textures through blob URLs.
 diff --git a/apps/server/src/cloud/ConnectReachability.ts b/apps/server/src/cloud/ConnectReachability.ts
-index d415bd37..2de757d8 100644
+index f315aeee..42d94f6e 100644
 --- a/apps/server/src/cloud/ConnectReachability.ts
 +++ b/apps/server/src/cloud/ConnectReachability.ts
-@@ -34,9 +34,11 @@ const TUNNEL_EDGE_PORT = 7844;
+@@ -35,9 +35,11 @@ const TUNNEL_EDGE_PORT = 7844;
  const EDGE_CONNECT_TIMEOUT = Duration.seconds(5);
  const ENDPOINT_REQUEST_TIMEOUT = Duration.seconds(10);
  const ERROR_BODY_READ_TIMEOUT = Duration.seconds(2);
@@ -50,7 +43,7 @@ index d415bd37..2de757d8 100644
  const PUBLIC_DNS_TIMEOUT = Duration.seconds(5);
  // cloudflared registers several connections within a few seconds; they are one change.
  const READINESS_CHANGE_DEBOUNCE = Duration.seconds(3);
-@@ -307,6 +309,7 @@ const make = Effect.gen(function* () {
+@@ -308,6 +310,7 @@ const make = Effect.gen(function* () {
    // DNS JSON status 0 is NOERROR (the name exists, even with no A record) and 3 is NXDOMAIN.
    const existsInPublicDns = Effect.fn("ConnectReachability.existsInPublicDns")(
      function* (hostname: string) {
@@ -58,7 +51,7 @@ index d415bd37..2de757d8 100644
        const response = yield* httpClient.get(PUBLIC_DNS_OVER_HTTPS, {
          urlParams: { name: hostname, type: "A" },
          headers: { accept: "application/dns-json" },
-@@ -365,6 +368,15 @@ const make = Effect.gen(function* () {
+@@ -366,6 +369,15 @@ const make = Effect.gen(function* () {
    );
  
    const gatherFacts = Effect.gen(function* () {
@@ -138,3 +131,6 @@ index a698764e..974ab674 100644
    const config = resolveCloudPublicConfig();
    if (!config.clerkPublishableKey || !config.clerkJwtTemplate || !config.relayUrl) {
      return false;
+-- 
+2.56.1
+

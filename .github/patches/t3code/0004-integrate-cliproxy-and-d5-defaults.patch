@@ -3,13 +3,9 @@ From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:21:23 -0500
 Subject: [PATCH] integrate cliproxy and d5 defaults
 
----
- apps/server/src/serverSettings.ts  | 79 ++++++++++++++++++++++++++++--
- packages/contracts/src/settings.ts |  2 +-
- 2 files changed, 75 insertions(+), 6 deletions(-)
 
 diff --git a/apps/server/src/serverSettings.ts b/apps/server/src/serverSettings.ts
-index 9c202be2..17cc3493 100644
+index 64e25538..c7a8e085 100644
 --- a/apps/server/src/serverSettings.ts
 +++ b/apps/server/src/serverSettings.ts
 @@ -20,6 +20,8 @@ import {
@@ -101,22 +97,22 @@ index 9c202be2..17cc3493 100644
 -      normalizeProviderInstances(
 -        legacyProviders === undefined
 -          ? settings
--          : migrateLegacyProviderSettings(settings, legacyProviders, providerHistory),
+-          : migrateLegacyProviderSettings(settings, legacyProviders, yield* readProviderHistory),
 +    const loaded = applyD5Defaults(
 +      migrateProviderDisplayNames(
 +        normalizeProviderInstances(
 +          legacyProviders === undefined
 +            ? settings
-+            : migrateLegacyProviderSettings(settings, legacyProviders, providerHistory),
++            : migrateLegacyProviderSettings(settings, legacyProviders, yield* readProviderHistory),
 +        ),
        ),
      );
      const folded = settingsFileTrusted
 diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
-index c6aeec41..c5ad8cc1 100644
+index 16d626a8..9eb89480 100644
 --- a/packages/contracts/src/settings.ts
 +++ b/packages/contracts/src/settings.ts
-@@ -1457,7 +1457,7 @@ export const ServerSettings = Schema.Struct({
+@@ -1467,7 +1467,7 @@ export const ServerSettings = Schema.Struct({
    agentFeedback: Schema.Struct({
      mode: AgentFeedbackMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("off" as const))),
    }).pipe(Schema.withDecodingDefault(Effect.succeed({ mode: "off" as const }))),
@@ -125,3 +121,6 @@ index c6aeec41..c5ad8cc1 100644
    continueThreadsAfterServerUpdate: Schema.Boolean.pipe(
      Schema.withDecodingDefault(Effect.succeed(true)),
    ),
+-- 
+2.56.1
+

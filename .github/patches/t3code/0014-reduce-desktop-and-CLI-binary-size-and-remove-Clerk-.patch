@@ -3,17 +3,6 @@ From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:37:56 -0500
 Subject: [PATCH] reduce desktop and CLI binary size and remove Clerk runtime
 
----
- apps/desktop/src/app/DesktopClerk.ts          | 91 +-----------------
- apps/desktop/src/preload.ts                   |  3 -
- .../web/src/components/device/deviceModels.ts | 36 ++-----
- apps/web/src/i18n/initializeI18n.ts           |  8 +-
- apps/web/src/main.tsx                         | 30 +-----
- scripts/build-cli-archive.ts                  | 10 +-
- scripts/build-desktop-artifact.ts             | 94 +++++--------------
- scripts/lib/cli-external-packages.ts          | 23 ++++-
- scripts/lib/desktop-external-packages.ts      | 11 ++-
- 9 files changed, 80 insertions(+), 226 deletions(-)
 
 diff --git a/apps/desktop/src/app/DesktopClerk.ts b/apps/desktop/src/app/DesktopClerk.ts
 index e84dea47..57a68f2a 100644
@@ -154,7 +143,7 @@ index e84dea47..57a68f2a 100644
      configure: Effect.gen(function* () {
        const electronApp = yield* ElectronApp.ElectronApp;
 diff --git a/apps/desktop/src/preload.ts b/apps/desktop/src/preload.ts
-index 7f21dfbc..adbef597 100644
+index b63db39b..034b1af3 100644
 --- a/apps/desktop/src/preload.ts
 +++ b/apps/desktop/src/preload.ts
 @@ -8,7 +8,6 @@ import type {
@@ -243,10 +232,10 @@ index 51ba395f..36c11b26 100644
  
  /** Sets up GT's singletons. `<I18nProvider>` names the locale and GT loads its catalog. */
 diff --git a/apps/web/src/main.tsx b/apps/web/src/main.tsx
-index 2640ca1e..fb79118a 100644
+index 4a39af78..05c2bdf8 100644
 --- a/apps/web/src/main.tsx
 +++ b/apps/web/src/main.tsx
-@@ -5,8 +5,6 @@ import "@fontsource-variable/inter";
+@@ -5,10 +5,9 @@ import "@fontsource-variable/inter";
  import "./index.css";
  
  import { trackKeyboardLayout } from "./keyboardLayout";
@@ -254,8 +243,11 @@ index 2640ca1e..fb79118a 100644
 -import { isElectron } from "./env";
  import { startAppServices } from "./appInit";
  import { AppRoot } from "./AppRoot";
++import { isElectron } from "./env";
  import { whenLocaleReady } from "./i18n/runtime";
-@@ -17,34 +15,16 @@ import.meta.hot?.dispose(stopTrackingKeyboardLayout);
+ import { chunkLoadState } from "./lib/chunkReloadGuard";
+ 
+@@ -17,18 +16,8 @@ import.meta.hot?.dispose(stopTrackingKeyboardLayout);
  
  const router = startAppServices();
  
@@ -271,14 +263,20 @@ index 2640ca1e..fb79118a 100644
 -      : import("./components/clerk/BrowserManagedAuthShell")
 -    : null;
 -
+ const initialRouteLoad = router.load();
+ if (isElectron) {
+   // Preload the /_chat route chunk while Electron's root auth check waits on the local server.
+@@ -39,22 +28,13 @@ if (isElectron) {
+   }
+ }
+ 
 -export const startup = Promise.all([
 -  managedAuthShellModule?.then((module) => module.default) ?? null,
 -  // Chained so settings have usually hydrated; English resolves without a chunk load.
--  router.load().then(whenLocaleReady),
+-  initialRouteLoad.then(whenLocaleReady),
 -])
 -  .then(([ManagedAuthShell]) => {
-+export const startup = router
-+  .load()
++export const startup = initialRouteLoad
 +  .then(whenLocaleReady)
 +  .then(() => {
      // Route chunk failures resolve router.load() and surface later through the error boundary.
@@ -516,10 +514,10 @@ index 20449de1..7a0c4249 100644
      options.wslRuntime !== undefined &&
      bundlesWslRuntime({ platform: options.platform, runtimeArchivePath: options.wslRuntime })
 diff --git a/scripts/lib/cli-external-packages.ts b/scripts/lib/cli-external-packages.ts
-index b3df9979..3c4f296c 100644
+index a4801c19..2e3ca777 100644
 --- a/scripts/lib/cli-external-packages.ts
 +++ b/scripts/lib/cli-external-packages.ts
-@@ -51,11 +51,32 @@ export function shouldBundleCliDependency(id: string): boolean {
+@@ -58,11 +58,32 @@ export function shouldBundleCliDependency(id: string): boolean {
    return !isExternalCliDependency(id);
  }
  
@@ -578,3 +576,6 @@ index 68af7f32..33478626 100644
 +    ),
    );
  }
+-- 
+2.56.1
+

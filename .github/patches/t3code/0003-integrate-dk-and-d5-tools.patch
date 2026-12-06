@@ -3,10 +3,6 @@ From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:20:49 -0500
 Subject: [PATCH] integrate dk and d5 tools
 
----
- apps/server/src/git/GitManager.ts |  4 ++++
- packages/shared/src/shell.ts      | 38 ++++++++++++++++++++++++++++++-
- 2 files changed, 41 insertions(+), 1 deletion(-)
 
 diff --git a/apps/server/src/git/GitManager.ts b/apps/server/src/git/GitManager.ts
 index f1083708..d533d0f2 100644
@@ -83,3 +79,6 @@ index 6e30a7d1..73d7ce6e 100644
  function envCaptureStart(name: string): string {
    return `__T3CODE_ENV_${name}_START__`;
  }
+-- 
+2.56.1
+

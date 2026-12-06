@@ -3,16 +3,6 @@ From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:23:40 -0500
 Subject: [PATCH] route updates and static assets through d5static.ca
 
----
- .../desktop/src/app/DesktopStartupRecovery.ts |  2 +-
- .../src/updates/DesktopUpdatePolicy.ts        |  4 ++--
- apps/desktop/src/updates/DesktopUpdates.ts    |  8 +++++---
- apps/server/src/provider/ModelManifest.ts     |  3 +--
- apps/server/src/usage/UsageService.ts         | 10 ++--------
- .../web/src/components/desktopUpdate.logic.ts |  2 +-
- packages/shared/src/cliRelease.ts             | 19 ++++++++++---------
- scripts/build-desktop-artifact.ts             | 13 +++++++++----
- 8 files changed, 31 insertions(+), 30 deletions(-)
 
 diff --git a/apps/desktop/src/app/DesktopStartupRecovery.ts b/apps/desktop/src/app/DesktopStartupRecovery.ts
 index cfd2be6e..8ba93754 100644
@@ -84,10 +74,10 @@ index 7d790b47..3b92cc41 100644
  const MANIFEST_TTL_MS = 60 * 60 * 1000;
  
 diff --git a/apps/server/src/usage/UsageService.ts b/apps/server/src/usage/UsageService.ts
-index 845cbdf4..e8cfe5f2 100644
+index d6f2a14f..57483ebf 100644
 --- a/apps/server/src/usage/UsageService.ts
 +++ b/apps/server/src/usage/UsageService.ts
-@@ -80,10 +80,7 @@ import {
+@@ -82,10 +82,7 @@ import {
    type ScanCache,
  } from "./usageScanCache.ts";
  
@@ -99,7 +89,7 @@ index 845cbdf4..e8cfe5f2 100644
  
  const RATES_TTL_MS = 24 * 60 * 60 * 1000;
  
-@@ -553,10 +550,7 @@ export const make = Effect.gen(function* () {
+@@ -555,10 +552,7 @@ export const make = Effect.gen(function* () {
  
    const fetchAndSaveRates = Effect.fn("UsageService.fetchAndSaveRates")(function* () {
      const now = yield* Clock.currentTimeMillis;
@@ -213,3 +203,6 @@ index a8ddf5bf..20449de1 100644
      }
    }
  
+-- 
+2.56.1
+

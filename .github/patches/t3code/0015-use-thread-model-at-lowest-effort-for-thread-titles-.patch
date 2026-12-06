@@ -4,14 +4,6 @@ Date: Sat, 5 Dec 2026 17:15:24 -0500
 Subject: [PATCH] use thread model at lowest effort for thread titles and
  disable title refinement checks
 
----
- .../ThreadTitleRegenerationService.ts         |  18 +--
- .../AntigravityTextGeneration.ts              |  37 ++++-
- .../src/textGeneration/TextGeneration.ts      | 146 +++++++++++++++++-
- .../src/server/textGeneration.ts              |  40 ++++-
- .../src/server/textGenerationOperations.ts    |   1 -
- .../src/server/textGenerationPrompts.ts       |   3 +-
- 6 files changed, 220 insertions(+), 25 deletions(-)
 
 diff --git a/apps/server/src/orchestration-v2/ThreadTitleRegenerationService.ts b/apps/server/src/orchestration-v2/ThreadTitleRegenerationService.ts
 index ef513cdf..f8b84946 100644
@@ -384,3 +376,6 @@ index 65d3664a..d71b4764 100644
  
  Before answering, silently reduce the request to:
  - Subject: What system, feature, or problem is this really about?
+-- 
+2.56.1
+

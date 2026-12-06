@@ -3,21 +3,12 @@ From: Dominic R <dominic@sdko.org>
 Date: Sat, 5 Dec 2026 15:37:03 -0500
 Subject: [PATCH] enable Linux CoW worktrees and dk worktree delegation
 
----
- .../src/environment/ServerEnvironment.ts      |   4 +-
- apps/server/src/vcs/CheckoutCloner.ts         |  37 ++++-
- apps/server/src/vcs/GitVcsDriverCore.ts       |  68 +++++++++
- apps/server/src/vcs/dkWorktree.ts             | 135 ++++++++++++++++++
- apps/server/src/worktreesDirectory.ts         |  15 +-
- packages/contracts/src/settings.ts            |   4 +-
- 6 files changed, 257 insertions(+), 6 deletions(-)
- create mode 100644 apps/server/src/vcs/dkWorktree.ts
 
 diff --git a/apps/server/src/environment/ServerEnvironment.ts b/apps/server/src/environment/ServerEnvironment.ts
-index d518748c..1e5f1a7b 100644
+index 53794ec6..d9d17585 100644
 --- a/apps/server/src/environment/ServerEnvironment.ts
 +++ b/apps/server/src/environment/ServerEnvironment.ts
-@@ -248,7 +248,9 @@ export const make = Effect.gen(function* () {
+@@ -253,7 +253,9 @@ export const make = Effect.gen(function* () {
        projectWorktreeCleanup: true,
        settledWorktreeCleanup: true,
        worktreesDirectory: true,
@@ -91,10 +82,10 @@ index 9938cc6a..5546d8c7 100644
        Effect.try({
          try: () => {
 diff --git a/apps/server/src/vcs/GitVcsDriverCore.ts b/apps/server/src/vcs/GitVcsDriverCore.ts
-index 3c59ce54..ba7b7705 100644
+index c6e120e9..ccce08d3 100644
 --- a/apps/server/src/vcs/GitVcsDriverCore.ts
 +++ b/apps/server/src/vcs/GitVcsDriverCore.ts
-@@ -60,6 +60,7 @@ import {
+@@ -62,6 +62,7 @@ import {
    unsetInheritedRepositoryEnv,
    WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
  } from "./VcsProcess.ts";
@@ -102,10 +93,10 @@ index 3c59ce54..ba7b7705 100644
  import { makeWorktreeCheckoutCache } from "./worktreeCheckoutCache.ts";
  import { removeLinkedWorktree, WORKTREE_REMOVE_TIMEOUT_MS } from "./worktreeRemoval.ts";
  import { resolveWorktreesDirectory } from "../worktreesDirectory.ts";
-@@ -7532,6 +7533,63 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function*
-     // Read before the branch exists, so a missing pattern file leaves nothing behind.
-     const sparsePatterns = yield* readWorktreeSparsePatterns(input.cwd, input.refName);
-     const newRefName = input.newRefName;
+@@ -8759,6 +8760,63 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function*
+       },
+       { concurrency: "unbounded" },
+     );
 +    if (input.path == null && sparsePatterns === null) {
 +      const dkCreated = yield* Effect.promise(() =>
 +        dkWorktreeCreate({
@@ -163,10 +154,10 @@ index 3c59ce54..ba7b7705 100644
 +        };
 +      }
 +    }
-     // Older Git still creates worktrees normally, but cannot prove ownership for cancellation.
-     const addHelp = newRefName
-       ? yield* executeGit(
-@@ -8256,6 +8314,16 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function*
+     // Later steps run git inside the worktree, so resolve a relative path the way worktree add does.
+     const worktreePath = path.resolve(input.cwd, rawWorktreePath);
+     const lockReason =
+@@ -9476,6 +9534,16 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function*
      // in removeLinkedWorktree, and the leftover cleanup below on one directory.
      const target = path.resolve(input.cwd, input.path);
      yield* FiberMap.remove(indexRefreshes, target);
@@ -360,10 +351,10 @@ index e8464eb0..b6b16991 100644
        if (isFilesystemRoot(root, path)) return false;
        const relative = path.relative(root, candidate);
 diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
-index 83db75b3..e6d085d7 100644
+index 6cb1a781..1ed08bc1 100644
 --- a/packages/contracts/src/settings.ts
 +++ b/packages/contracts/src/settings.ts
-@@ -1445,8 +1445,8 @@ export const ServerSettings = Schema.Struct({
+@@ -1455,8 +1455,8 @@ export const ServerSettings = Schema.Struct({
    ),
  
    worktreesDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
@@ -374,3 +365,6 @@ index 83db75b3..e6d085d7 100644
    /** Server-maintained history keeps old worktrees eligible for cleanup and review diffs. */
    previousWorktreesDirectories: Schema.Array(TrimmedString).pipe(
      Schema.withDecodingDefault(Effect.succeed([])),
+-- 
+2.56.1
+
