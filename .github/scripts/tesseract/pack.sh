@@ -7,6 +7,11 @@ deps=$(mktemp -d)
 lept_src=$(mktemp -d)
 
 wasi_common_flags="-O3 -msimd128 -D_WASI_EMULATED_MMAN -D_WASI_EMULATED_PROCESS_CLOCKS -D_WASI_EMULATED_SIGNAL"
+wasi_shim="$deps/wasi_shim.h"
+cat > "$wasi_shim" <<'EOF'
+#include <errno.h>
+static inline int mkstemp(char *t) { (void)t; errno = ENOSYS; return -1; }
+EOF
 
 # Build minimal leptonica (raw pixel buffers only; no external image codecs needed).
 lept_tag=$(git ls-remote --tags --refs https://github.com/DanBloomberg/leptonica | sed 's#.*refs/tags/##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
@@ -15,7 +20,7 @@ cmake -S "$lept_src" -B "$lept_src/build" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$WASI_SDK_PATH/share/cmake/wasi-sdk-p1.cmake" \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX="$deps" \
-  -DCMAKE_C_FLAGS="$wasi_common_flags -DNO_CONSOLE_IO" \
+  -DCMAKE_C_FLAGS="$wasi_common_flags -DNO_CONSOLE_IO -include $wasi_shim" \
   -DSW_BUILD=OFF \
   -DBUILD_PROG=OFF \
   -DBUILD_SHARED_LIBS=OFF \
