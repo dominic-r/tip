@@ -1,23 +1,5 @@
 # tip
 
-Source builds of the toolchains, binaries, and Wasm modules used by d5.
-
-Builds run from scratch on GitHub-hosted runners with no build cache (`.bazelrc` disables remote and disk caches; CI only caches Bazel's `--repository_cache` for downloaded toolchains). Releases include deterministic tarballs, `SHA256SUMS`, and GitHub build provenance attestations. Go targets compile with the Go toolchain built in this repo (`GOTOOLCHAIN=local`), and WASI targets build offline using the pinned `wasi-sdk`, `cmake`, `ninja`, and `leptonica` in `bazel/toolchains.bzl`.
-
-## Building locally with Bazel
-
-```bash
-# Build any target locally using the pinned upstream commits in targets/sources.json
-bazel build //targets/buf:linux_amd64
-bazel build //targets/tesseract:wasi_wasm32
-bazel build //targets/quickjs:wasi_wasm32
-
-# Run smoke tests (executes the built binary or validates WASI imports/exports)
-bazel test //targets/buf:smoke //targets/headscale:smoke //targets/restic:smoke \
-  //targets/bazel-remote:smoke //targets/pmtiles:smoke \
-  //targets/quickjs:smoke //targets/tesseract:smoke
-```
-
 ## Targets
 
 | Target | Upstream | Track | Build | Platforms |
