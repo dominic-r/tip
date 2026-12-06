@@ -12,6 +12,8 @@ build --disk_cache=
 # cmake, ninja) ahead of PATH.
 build --action_env=PATH
 build --action_env=TIP_GO_ROOT
+build --action_env=GOROOT_BOOTSTRAP
+build --action_env=GOEXPERIMENT
 build --action_env=NIX_LD_LIBRARY_PATH
 build --action_env=NIX_LD
 test --test_env=PATH

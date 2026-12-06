@@ -11,6 +11,10 @@
     "repo": "ggml-org/llama.cpp",
     "sha": "0c602eb629d974b6aa6642bb83a98a49a2a172c3"
   },
+  "go": {
+    "repo": "golang/go",
+    "sha": "6b5c4f5c455ced01bb9f1c8ac4037f1c6c39b837"
+  },
   "headscale": {
     "repo": "juanfont/headscale",
     "sha": "5aeae67c551d681f79e14be45eddac093c604de8"

@@ -6,11 +6,11 @@ inputs:
     description: Bazel target folder under targets/ (e.g. buf, tesseract, protoc)
     required: true
   repo:
-    description: upstream git url
-    required: true
+    description: upstream git url (optional when the target fetches its own release tarballs)
+    default: ''
   sha:
-    description: upstream commit to build
-    required: true
+    description: upstream commit to build (required when repo is set)
+    default: ''
   version:
     description: version stamp, embedded into tarball prefix and build metadata
     required: true
@@ -40,13 +40,17 @@ runs:
       run: |
         set -euo pipefail
         rm -rf src
-        git init -q src
-        git -C src fetch -q --depth 1 "$REPO" "$SHA"
-        git -C src checkout -q FETCH_HEAD
+        if [ -n "$REPO" ] || [ -n "$SHA" ]; then
+          [ -n "$REPO" ] && [ -n "$SHA" ] || { echo "repo and sha must be set together" >&2; exit 1; }
+          git init -q src
+          git -C src fetch -q --depth 1 "$REPO" "$SHA"
+          git -C src checkout -q FETCH_HEAD
+        fi
 
     - shell: bash
       env:
         TARGET: ${{ inputs.target }}
+        REPO: ${{ inputs.repo }}
         SHA: ${{ inputs.sha }}
         VERSION: ${{ inputs.version }}
         PLATFORMS: ${{ inputs.platforms }}
@@ -62,10 +66,12 @@ runs:
         repo_args=(
           --config=ci
           "--repo_env=TIP_TARGET=$TARGET"
-          "--repo_env=TIP_SRC_DIR=$GITHUB_WORKSPACE/src"
           "--repo_env=TIP_VERSION=$VERSION"
           "--repo_env=TIP_UPSTREAM_SHA=$SHA"
         )
+        if [ -n "$REPO" ]; then
+          repo_args+=("--repo_env=TIP_SRC_DIR=$GITHUB_WORKSPACE/src")
+        fi
 
         host_os=$(uname -s | tr '[:upper:]' '[:lower:]')
         host_arch=$(uname -m)
@@ -75,16 +81,22 @@ runs:
         esac
 
         mkdir -p "$GITHUB_WORKSPACE/dist"
+        build_targets=()
         run_smoke=false
         for p in $PLATFORMS; do
           os=${p%/*}
           arch=${p#*/}
-          label="${os}_${arch}"
-          "$bazel_bin" build "${repo_args[@]}" "//targets/$TARGET:$label"
-          cp -f "bazel-bin/targets/$TARGET/$label.tar.gz" "$GITHUB_WORKSPACE/dist/$VERSION.${os}-${arch}.tar.gz"
+          build_targets+=("//targets/$TARGET:${os}_${arch}")
           if [ "$p" = "wasi/wasm32" ] || [ "$p" = "$host_os/$host_arch" ]; then
             run_smoke=true
           fi
+        done
+
+        "$bazel_bin" build "${repo_args[@]}" "${build_targets[@]}"
+        for p in $PLATFORMS; do
+          os=${p%/*}
+          arch=${p#*/}
+          cp -f "bazel-bin/targets/$TARGET/${os}_${arch}.tar.gz" "$GITHUB_WORKSPACE/dist/$VERSION.${os}-${arch}.tar.gz"
         done
 
         if [ "$SMOKE" = "true" ] && [ "$run_smoke" = "true" ]; then

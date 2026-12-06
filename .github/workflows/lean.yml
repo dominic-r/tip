@@ -27,7 +27,7 @@ jobs:
         with:
           persist-credentials: false
       - id: pin
-        run: echo "re=^$(sed 's/\./\\./g' .github/scripts/lean/version)\$" >> "$GITHUB_OUTPUT"
+        run: echo "re=^$(sed 's/\./\\./g' targets/lean/version)\$" >> "$GITHUB_OUTPUT"
       - id: v
         uses: ./.github/actions/resolve-version
         with:
@@ -40,7 +40,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force }}
           SHA: ${{ steps.v.outputs.sha }}
-        run: bash .github/scripts/released.sh lean "$SHA" >> "$GITHUB_OUTPUT"
+        run: bash bazel/released.sh lean "$SHA" >> "$GITHUB_OUTPUT"
 
   build:
     needs: version
@@ -51,13 +51,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/build
+      - uses: ./.github/actions/bazel-build
         with:
-          repo: https://github.com/leanprover/lean4
-          sha: ${{ needs.version.outputs.sha }}
+          target: lean
           version: ${{ needs.version.outputs.version }}
           platforms: linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
-          pack: bash "$GITHUB_WORKSPACE/.github/scripts/lean/pack.sh"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: lean

@@ -2,10 +2,10 @@
 
 | Target | Upstream | Track | Build | Platforms |
 | --- | --- | --- | --- | --- |
-| `go` | `go.googlesource.com/go` | `master` (`GOEXPERIMENT=runtimesecret,runtimefreegc,mapsplitgroup,newinliner`) | `make.bash` | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
-| `lean` | `leanprover/lean4` | pinned tag (`.github/scripts/lean/version`) | verified upstream archive | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
-| `mathlib` | `leanprover-community/mathlib4` | `master` | `lake` | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
-| `t3code` | `pingdotgg/t3code` + d5 patch series | `main` | pnpm + Electron + Apple notarization | `linux/{amd64,arm64}`, `darwin/arm64` |
+| `go` | `go.googlesource.com/go` | `master` (`GOEXPERIMENT=runtimesecret,runtimefreegc,mapsplitgroup,newinliner`) | Bazel (`//targets/go`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
+| `lean` | `leanprover/lean4` | pinned tag (`targets/lean/version`) | Bazel (`//targets/lean`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
+| `mathlib` | `leanprover-community/mathlib4` | pinned tag (`targets/lean/version`) | Bazel (`//targets/mathlib:build`) | `linux/amd64` |
+| `t3code` | `pingdotgg/t3code` + `targets/t3code/patches` | `main` | Bazel (`//targets/t3code:apply_patches`) + pnpm + Electron | `linux/{amd64,arm64}`, `darwin/arm64` |
 | `headscale` | `juanfont/headscale` | latest release tag (tip Go) | Bazel (`//targets/headscale`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
 | `restic` | `restic/restic` | latest release tag (tip Go) | Bazel (`//targets/restic`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
 | `buf` | `bufbuild/buf` | latest release tag (tip Go) | Bazel (`//targets/buf`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
@@ -15,7 +15,7 @@
 | `tesseract` | `tesseract-ocr/tesseract` + pinned `leptonica` | latest release tag (WASI preview 1 SIMD128 reactor) | Bazel (`//targets/tesseract`) | `wasi/wasm32` |
 | `quickjs` | `quickjs-ng/quickjs` | latest release tag (WASI preview 1 reactor) | Bazel (`//targets/quickjs`) | `wasi/wasm32` |
 | `ggml` | `ggml-org/llama.cpp` | latest release tag | Bazel (`//targets/ggml`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
-| `mpfr` | GNU MPFR + GMP | latest release tags | Autotools | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
+| `mpfr` | GNU MPFR + GMP | latest release tags | Bazel (`//targets/mpfr`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
 | `tippecanoe` | `felt/tippecanoe` | latest release tag | Bazel (`//targets/tippecanoe`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
 
 ### Verification

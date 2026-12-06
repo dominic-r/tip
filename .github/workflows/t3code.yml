@@ -48,7 +48,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force }}
           SHA: ${{ steps.v.outputs.sha }}
-        run: bash .github/scripts/released.sh t3code "$SHA" >> "$GITHUB_OUTPUT"
+        run: bash bazel/released.sh t3code "$SHA" >> "$GITHUB_OUTPUT"
 
   build_bundle:
     needs: version
@@ -71,7 +71,7 @@ jobs:
           git -C src fetch -q --depth 1 https://github.com/pingdotgg/t3code "$SHA"
           git -C src checkout -q FETCH_HEAD
       - name: Apply patches
-        run: bash tip/.github/scripts/t3code/apply-patches.sh src tip/.github/patches/t3code
+        run: (cd tip && "$(command -v bazelisk || command -v bazel)" run --config=ci //targets/t3code:apply_patches -- "$GITHUB_WORKSPACE/src")
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         env:
@@ -158,7 +158,7 @@ jobs:
           git -C src fetch -q --depth 1 https://github.com/pingdotgg/t3code "$SHA"
           git -C src checkout -q FETCH_HEAD
       - name: Apply patches
-        run: bash tip/.github/scripts/t3code/apply-patches.sh src tip/.github/patches/t3code
+        run: (cd tip && "$(command -v bazelisk || command -v bazel)" run --config=ci //targets/t3code:apply_patches -- "$GITHUB_WORKSPACE/src")
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         env:
@@ -260,7 +260,7 @@ jobs:
           git -C src fetch -q --depth 1 https://github.com/pingdotgg/t3code "$SHA"
           git -C src checkout -q FETCH_HEAD
       - name: Apply patches
-        run: bash tip/.github/scripts/t3code/apply-patches.sh src tip/.github/patches/t3code
+        run: (cd tip && "$(command -v bazelisk || command -v bazel)" run --config=ci //targets/t3code:apply_patches -- "$GITHUB_WORKSPACE/src")
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         env:

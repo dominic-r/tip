@@ -1,0 +1,14 @@
+load("//bazel:defs.bzl", "tip_package")
+
+tip_package(
+    name = "go",
+    package_dir = "go",
+    platforms = [
+        "linux/amd64",
+        "linux/arm64",
+        "darwin/arm64",
+        "darwin/amd64",
+    ],
+    smoke_test = "smoke_test.sh",
+    use_go = True,
+)

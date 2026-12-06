@@ -30,6 +30,7 @@ use_repo(
     "upstream_bazel_remote",
     "upstream_buf",
     "upstream_ggml",
+    "upstream_go",
     "upstream_headscale",
     "upstream_pmtiles",
     "upstream_protoc",

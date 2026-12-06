@@ -29,7 +29,7 @@ jobs:
           persist-credentials: false
       # Mathlib's tag is named for the Lean it needs, so one pin gives a consistent pair
       - id: pin
-        run: echo "re=^$(sed 's/\./\\./g' .github/scripts/lean/version)\$" >> "$GITHUB_OUTPUT"
+        run: echo "re=^$(sed 's/\./\\./g' targets/lean/version)\$" >> "$GITHUB_OUTPUT"
       - id: v
         uses: ./.github/actions/resolve-version
         with:
@@ -42,13 +42,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force }}
           SHA: ${{ steps.v.outputs.sha }}
-        run: bash .github/scripts/released.sh mathlib "$SHA" >> "$GITHUB_OUTPUT"
+        run: bash bazel/released.sh mathlib "$SHA" >> "$GITHUB_OUTPUT"
       # our own Lean, the newest release of the pinned version, found here so the build job needs no token
       - id: l
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          pin=$(cat .github/scripts/lean/version)
+          pin=$(cat targets/lean/version)
           tag=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName' |
             grep "^lean-$pin-d5\." | sort -V | tail -1)
           [ -n "$tag" ] || { echo "no lean-$pin release yet: run the lean workflow first" >&2; exit 1; }
@@ -66,13 +66,18 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-      - uses: ./.github/actions/build
-        with:
-          repo: https://github.com/leanprover-community/mathlib4
-          sha: ${{ needs.version.outputs.sha }}
-          version: ${{ needs.version.outputs.version }}
-          platforms: linux/amd64
-          pack: bash "$GITHUB_WORKSPACE/.github/scripts/mathlib/pack.sh"
+      - name: Fetch Mathlib source and build via Bazel
+        env:
+          SHA: ${{ needs.version.outputs.sha }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          rm -rf src
+          git init -q src
+          git -C src fetch -q --depth 1 https://github.com/leanprover-community/mathlib4 "$SHA"
+          git -C src checkout -q FETCH_HEAD
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          "$(command -v bazelisk || command -v bazel)" run --config=ci //targets/mathlib:build -- "$PWD/src" "$GITHUB_WORKSPACE/dist/$VERSION.linux-amd64"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: mathlib
@@ -101,7 +106,7 @@ jobs:
       - uses: ./.github/actions/release
         with:
           tag: ${{ needs.version.outputs.tag }}
-          notes: Mathlib ${{ needs.version.outputs.sha }}, Lean as pinned in .github/scripts/lean/version
+          notes: Mathlib ${{ needs.version.outputs.sha }}, Lean as pinned in targets/lean/version
           token: ${{ github.token }}
       - if: env.GHE_TOKEN != ''
         uses: ./.github/actions/mirror-ghe

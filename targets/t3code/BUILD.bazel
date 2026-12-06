@@ -1,0 +1,14 @@
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+
+filegroup(
+    name = "patches",
+    srcs = glob(["patches/*.patch"]),
+    visibility = ["//visibility:public"],
+)
+
+sh_binary(
+    name = "apply_patches",
+    srcs = ["apply_patches.sh"],
+    data = [":patches"],
+    visibility = ["//visibility:public"],
+)

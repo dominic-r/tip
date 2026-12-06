@@ -6,17 +6,21 @@ load("@tip_env//:env.bzl", "TIP_VERSION")
 
 def _tip_stage_impl(ctx):
     stage = ctx.actions.declare_directory(ctx.label.name + "_stage")
-    inputs = [ctx.file.src_archive, ctx.file.sha_file, ctx.file.script] + ctx.files.tools
+    inputs = [ctx.file.script] + ctx.files.tools + ctx.files.data
 
     env = {
         "PLATFORM_OS": ctx.attr.os,
         "PLATFORM_ARCH": ctx.attr.arch,
         "VERSION": ctx.attr.version,
         "TARGET_NAME": ctx.attr.target_name,
-        "SRC_ARCHIVE": ctx.file.src_archive.path,
-        "SHA_FILE": ctx.file.sha_file.path,
         "STAGE_DIR": stage.path,
     }
+    if ctx.file.src_archive:
+        env["SRC_ARCHIVE"] = ctx.file.src_archive.path
+        inputs.append(ctx.file.src_archive)
+    if ctx.file.sha_file:
+        env["SHA_FILE"] = ctx.file.sha_file.path
+        inputs.append(ctx.file.sha_file)
     if ctx.file.go_bin:
         env["BAZEL_GO_BIN"] = ctx.file.go_bin.path
         inputs.append(ctx.file.go_bin)
@@ -45,12 +49,17 @@ def _tip_stage_impl(ctx):
 
     wrapper = """set -euo pipefail
 ROOT="$PWD"
+export WORKSPACE_ROOT="$ROOT"
 export STAGE_DIR="$ROOT/$STAGE_DIR"
-export SRC_ARCHIVE="$ROOT/$SRC_ARCHIVE"
-export UPSTREAM_SHA="$(cat "$ROOT/$SHA_FILE")"
 mkdir -p "$STAGE_DIR"
 WORK="$(mktemp -d)"
 trap 'chmod -R u+w "$WORK" 2>/dev/null || true; rm -rf "$WORK"' EXIT
+
+if [ -n "${SHA_FILE:-}" ]; then
+  export UPSTREAM_SHA="$(cat "$ROOT/$SHA_FILE")"
+else
+  export UPSTREAM_SHA=""
+fi
 
 if [ -n "${TIP_GO_ROOT:-}" ] && [ -x "${TIP_GO_ROOT}/bin/go" ]; then
   export GOROOT="$TIP_GO_ROOT"
@@ -83,11 +92,14 @@ export GOCACHE="$WORK/gocache"
 export TMPDIR="$WORK/tmp"
 mkdir -p "$HOME" "$GOPATH" "$GOCACHE" "$TMPDIR" "$WORK/src"
 
-case "$SRC_ARCHIVE" in
-  *.tar.gz) tar -xzf "$SRC_ARCHIVE" --strip-components=1 -C "$WORK/src" ;;
-  *.tar)    tar -xf  "$SRC_ARCHIVE" -C "$WORK/src" ;;
-  *)        echo "unsupported SRC_ARCHIVE: $SRC_ARCHIVE" >&2; exit 1 ;;
-esac
+if [ -n "${SRC_ARCHIVE:-}" ]; then
+  export SRC_ARCHIVE="$ROOT/$SRC_ARCHIVE"
+  case "$SRC_ARCHIVE" in
+    *.tar.gz) tar -xzf "$SRC_ARCHIVE" --strip-components=1 -C "$WORK/src" ;;
+    *.tar)    tar -xf  "$SRC_ARCHIVE" -C "$WORK/src" ;;
+    *)        echo "unsupported SRC_ARCHIVE: $SRC_ARCHIVE" >&2; exit 1 ;;
+  esac
+fi
 
 cd "$WORK/src"
 bash "$ROOT/$1"
@@ -113,10 +125,11 @@ _tip_stage = rule(
         "os": attr.string(mandatory = True),
         "arch": attr.string(mandatory = True),
         "version": attr.string(mandatory = True),
-        "src_archive": attr.label(allow_single_file = True, mandatory = True),
-        "sha_file": attr.label(allow_single_file = True, mandatory = True),
+        "src_archive": attr.label(allow_single_file = True),
+        "sha_file": attr.label(allow_single_file = True),
         "script": attr.label(allow_single_file = True, mandatory = True),
         "tools": attr.label_list(allow_files = True),
+        "data": attr.label_list(allow_files = True),
         "go_bin": attr.label(allow_single_file = True),
         "wasi_cmake": attr.label(allow_single_file = True),
         "wasi_tag": attr.label(allow_single_file = True),
@@ -134,6 +147,9 @@ def tip_package(
         script = "build.sh",
         smoke_test = None,
         smoke_target = None,
+        package_dir = None,
+        has_src = True,
+        data = [],
         use_go = False,
         use_wasi = False,
         use_cmake = False,
@@ -141,11 +157,14 @@ def tip_package(
         use_leptonica = False,
         requires_network = False):
     """Declares per-platform reproducible .tar.gz targets (`:<os>_<arch>`) and an optional `:smoke` test."""
-    repo = "@upstream_" + name.replace("-", "_").replace(".", "_")
     version = TIP_VERSION if TIP_VERSION != "dev" else (name + "-dev")
 
     tools = []
     extra = {}
+    if has_src:
+        repo = "@upstream_" + name.replace("-", "_").replace(".", "_")
+        extra["src_archive"] = repo + "//:source"
+        extra["sha_file"] = repo + "//:SHA"
     if use_go:
         tools.append("@tip_go//:tree")
         extra["go_bin"] = "@tip_go//:bin/go"
@@ -172,10 +191,9 @@ def tip_package(
             os = os_name,
             arch = arch,
             version = version,
-            src_archive = repo + "//:source",
-            sha_file = repo + "//:SHA",
             script = script,
             tools = tools,
+            data = data,
             requires_network = requires_network,
             **extra
         )
@@ -183,7 +201,7 @@ def tip_package(
             name = label,
             srcs = [":" + stage_name],
             extension = "tar.gz",
-            package_dir = "%s.%s-%s" % (version, os_name, arch),
+            package_dir = package_dir if package_dir != None else ("%s.%s-%s" % (version, os_name, arch)),
             strip_prefix = stage_name + "_stage",
             visibility = ["//visibility:public"],
         )

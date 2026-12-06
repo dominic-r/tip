@@ -48,34 +48,14 @@ jobs:
         with:
           go-version: stable
           cache: false
-      - uses: ./.github/actions/build
+      - run: echo "GOROOT_BOOTSTRAP=$(go env GOROOT)" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/bazel-build
         with:
+          target: go
           repo: https://go.googlesource.com/go
           sha: ${{ needs.version.outputs.sha }}
           version: ${{ needs.version.outputs.version }}
           platforms: ${{ matrix.platform }}
-          prepare: |
-            echo "$VERSION" > VERSION
-            export GOROOT_BOOTSTRAP=$(go env GOROOT)
-            (cd src && ./make.bash)
-            bin/go version
-          pack: |
-            export GOROOT=$PWD PATH=$PWD/bin:$PATH GOTOOLCHAIN=local
-            cross=
-            if [ "$PLATFORM_OS/$PLATFORM_ARCH" != "$(go env GOHOSTOS)/$(go env GOHOSTARCH)" ]; then
-              cross=1
-              (cd src && GOOS=$PLATFORM_OS GOARCH=$PLATFORM_ARCH CGO_ENABLED=0 go install cmd)
-            fi
-            stage=$(mktemp -d)
-            cp -a . $stage/go
-            cd $stage/go
-            rm -rf .git
-            [ -z "$cross" ] || mv bin/${PLATFORM_OS}_${PLATFORM_ARCH}/* bin/
-            rm -rf bin/*_*
-            for d in pkg/tool/*; do
-              [ "${d#pkg/tool/}" = "${PLATFORM_OS}_${PLATFORM_ARCH}" ] || rm -rf $d
-            done
-            tar -czf $OUT -C $stage go
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ strategy.job-index }}
