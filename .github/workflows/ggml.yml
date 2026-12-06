@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   version:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     outputs:
       sha: ${{ steps.v.outputs.sha }}
       version: ${{ steps.v.outputs.version }}
@@ -36,8 +36,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-24.04, platform: linux/amd64}
-          - {os: ubuntu-24.04-arm, platform: linux/arm64}
+          - {os: ubuntu-26.04, platform: linux/amd64}
+          - {os: ubuntu-26.04-arm, platform: linux/arm64}
           - {os: macos-15, platform: darwin/arm64 darwin/amd64}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,7 +64,7 @@ jobs:
       attestations: write
     needs: [version, build]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     env:
       GHE_TOKEN: ${{ secrets.GHE_TOKEN }}
     steps:

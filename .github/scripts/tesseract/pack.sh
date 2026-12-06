@@ -35,6 +35,14 @@ cmake --build "$lept_src/build" --parallel
 cmake --install "$lept_src/build"
 
 # Build tesseract LSTM-only static library with WASI SIMD128 and no exceptions.
+# dropout.cpp has the sole training-only throw in libtesseract; abort instead so wazero needs no Wasm EH.
+python3 -c '
+import pathlib, re
+p = pathlib.Path("src/lstm/dropout.cpp")
+s = p.read_text()
+s = re.sub(r"throw\s+std::invalid_argument\([^;]*\);", "std::abort();", s, flags=re.S)
+p.write_text("#include <cstdlib>\n" + s)
+'
 b=build-wasi
 rm -rf "$b"
 cmake -S . -B "$b" -G Ninja \
