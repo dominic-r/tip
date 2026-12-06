@@ -1,10 +1,8 @@
 # tip
 
-Automated, attested source builds of toolchains, infrastructure binaries, WebAssembly modules, and patched applications used across d5.
+Source builds of the toolchains, binaries, and Wasm modules used by d5.
 
-Every release artifact is built cleanly from upstream source on GitHub-hosted runners with **no remote or disk build cache** (`.bazelrc` disables all build caches; CI caches only Bazel's SHA-256-verified `--repository_cache` for downloaded toolchains), packaged into deterministic tarballs (`rules_pkg`), summed in `SHA256SUMS`, attested with GitHub Build Provenance (`actions/attest-build-provenance`), and tagged on a signed commit on `main`.
-
-Go targets compile with this repository's own attested Go toolchain (`@tip_go` locally; `.github/actions/setup-tip-go` in CI, with `GOTOOLCHAIN=local`). WASI targets compile offline with hash-pinned `wasi-sdk`, `cmake`, `ninja`, and `leptonica` in `bazel/toolchains.bzl`.
+Builds run from scratch on GitHub-hosted runners with no build cache (`.bazelrc` disables remote and disk caches; CI only caches Bazel's `--repository_cache` for downloaded toolchains). Releases include deterministic tarballs, `SHA256SUMS`, and GitHub build provenance attestations. Go targets compile with the Go toolchain built in this repo (`GOTOOLCHAIN=local`), and WASI targets build offline using the pinned `wasi-sdk`, `cmake`, `ninja`, and `leptonica` in `bazel/toolchains.bzl`.
 
 ## Building locally with Bazel
 
