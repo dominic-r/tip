@@ -35,13 +35,17 @@ cmake --build "$lept_src/build" --parallel
 cmake --install "$lept_src/build"
 
 # Build tesseract LSTM-only static library with WASI SIMD128 and no exceptions.
-# dropout.cpp has the sole training-only throw in libtesseract; abort instead so wazero needs no Wasm EH.
+# 1. dropout.cpp has the sole training-only throw in libtesseract; abort instead so wazero needs no Wasm EH.
+# 2. svutil.cpp puts POSIX socket headers (<netdb.h>) above its `#ifndef GRAPHICS_DISABLED` guard even though
+#    the entire body is guarded out when GRAPHICS_DISABLED is on.
 python3 -c '
 import pathlib, re
 p = pathlib.Path("src/lstm/dropout.cpp")
 s = p.read_text()
 s = re.sub(r"throw\s+std::invalid_argument\([^;]*\);", "std::abort();", s, flags=re.S)
 p.write_text("#include <cstdlib>\n" + s)
+sv = pathlib.Path("src/viewer/svutil.cpp")
+sv.write_text("// ScrollView disabled for WASI.\n")
 '
 b=build-wasi
 rm -rf "$b"
