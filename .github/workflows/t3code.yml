@@ -136,10 +136,10 @@ jobs:
         include:
           - arch: x64
             runner: ubuntu-24.04
-            rust_target: x86_64-unknown-linux-gnu
+            helper_platform: linux-amd64
           - arch: arm64
             runner: ubuntu-24.04-arm
-            rust_target: aarch64-unknown-linux-gnu
+            helper_platform: linux-arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
@@ -167,11 +167,6 @@ jobs:
           node-version-file: src/package.json
           cache: false
           run-install: false
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
-        with:
-          toolchain: stable
-          targets: ${{ matrix.rust_target }}
       - name: Install patchelf
         run: command -v patchelf || { sudo apt-get update && sudo apt-get install -y patchelf; }
       - name: Install dependencies
@@ -195,9 +190,23 @@ jobs:
             mkdir -p "$client/.vite"
             mv "$client/vite-manifest.release.json" "$client/.vite/manifest.json"
           fi
-      - name: Build resource monitor
-        working-directory: src
-        run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target "${{ matrix.rust_target }}"
+      - name: Fetch t3-helper
+        run: |
+          set -euo pipefail
+          target_dir="$RUNNER_TEMP/cli-resource-monitor/linux-${{ matrix.arch }}"
+          mkdir -p "$target_dir"
+          hdr="$RUNNER_TEMP/t3-helper.headers"
+          bin="$target_dir/t3-resource-monitor"
+          curl -fsSL -D "$hdr" -o "$bin" \
+            "https://dlpublic.d5static.ca/p/t3-helper/latest/${{ matrix.helper_platform }}/t3-helper"
+          want="$(awk 'tolower($1)=="x-d5-sha256:"{gsub("\r",""); print $2}' "$hdr" | tail -n1)"
+          if [ -z "$want" ]; then
+            echo "missing X-D5-SHA256 response header from dlpublic.d5static.ca" >&2
+            exit 1
+          fi
+          printf '%s  %s\n' "$want" "$bin" | sha256sum -c -
+          chmod +x "$bin"
+          "$bin" version
       - name: Apply web client branding
         working-directory: src
         run: node scripts/apply-web-brand-assets.ts production apps/server/dist/client
@@ -207,13 +216,6 @@ jobs:
           APP_VERSION: ${{ needs.version.outputs.app_version }}
           T3CODE_TELEMETRY_CHANNEL: dev
         run: node apps/server/scripts/cli.ts build-exe --verbose
-      - name: Stage resource monitor
-        working-directory: src
-        run: |
-          set -euo pipefail
-          target_dir="$RUNNER_TEMP/cli-resource-monitor/linux-${{ matrix.arch }}"
-          mkdir -p "$target_dir"
-          cp "native/resource-monitor/target/${{ matrix.rust_target }}/release/t3-resource-monitor" "$target_dir/t3-resource-monitor"
       - name: Build CLI archive
         working-directory: src
         env:
@@ -267,11 +269,6 @@ jobs:
           node-version-file: src/package.json
           cache: false
           run-install: false
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
-        with:
-          toolchain: stable
-          targets: aarch64-apple-darwin
       - name: Install dependencies
         working-directory: src
         run: vp install --frozen-lockfile --filter=t3... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
@@ -293,9 +290,24 @@ jobs:
             mkdir -p "$client/.vite"
             mv "$client/vite-manifest.release.json" "$client/.vite/manifest.json"
           fi
-      - name: Build resource monitor
+      - name: Fetch t3-helper
         working-directory: src
-        run: cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target aarch64-apple-darwin
+        run: |
+          set -euo pipefail
+          target_dir="native/resource-monitor/target/aarch64-apple-darwin/release"
+          mkdir -p "$target_dir"
+          hdr="$RUNNER_TEMP/t3-helper.headers"
+          bin="$target_dir/t3-resource-monitor"
+          curl -fsSL -D "$hdr" -o "$bin" \
+            "https://dlpublic.d5static.ca/p/t3-helper/latest/darwin-arm64/t3-helper"
+          want="$(awk 'tolower($1)=="x-d5-sha256:"{gsub("\r",""); print $2}' "$hdr" | tail -n1)"
+          if [ -z "$want" ]; then
+            echo "missing X-D5-SHA256 response header from dlpublic.d5static.ca" >&2
+            exit 1
+          fi
+          printf '%s  %s\n' "$want" "$bin" | shasum -a 256 -c -
+          chmod +x "$bin"
+          "$bin" version
       - name: Build macOS arm64 desktop artifact
         working-directory: src
         env:
