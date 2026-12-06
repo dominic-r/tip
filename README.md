@@ -1,7 +1,5 @@
 # tip
 
-## Targets
-
 | Target | Upstream | Track | Build | Platforms |
 | --- | --- | --- | --- | --- |
 | `go` | `go.googlesource.com/go` | `master` (`GOEXPERIMENT=runtimesecret,runtimefreegc,mapsplitgroup,newinliner`) | `make.bash` | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
@@ -20,9 +18,7 @@
 | `mpfr` | GNU MPFR + GMP | latest release tags | Autotools | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
 | `tippecanoe` | `felt/tippecanoe` | latest release tag | Bazel (`//targets/tippecanoe`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
 
-## Verification
-
-Consumers verify every downloaded archive before pinning or executing it:
+### Verification
 
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing
@@ -31,6 +27,6 @@ gh attestation verify <archive> \
   --signer-workflow dominic-r/tip/.github/workflows/<target>.yml
 ```
 
-## License
+### License
 
 The Bazel rules, workflows, build scripts, and patches in this repository are licensed under the [MIT License](LICENSE). Upstream sources retain their respective licenses, which are packaged inside each release archive.
