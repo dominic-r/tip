@@ -84,3 +84,21 @@ jobs:
           tag: ${{ needs.version.outputs.tag }}
           notes: buf ${{ needs.version.outputs.sha }}
           token: ${{ env.GHE_TOKEN }}
+
+  notify-failure:
+    if: ${{ always() && contains(needs.*.result, 'failure') }}
+    needs: [version, build, release]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: env.TAILNET_KEY != ''
+        env:
+          TAILNET_KEY: ${{ secrets.TAILNET_KEY }}
+        uses: ./.github/actions/notify-failure
+        with:
+          tailnet-key: ${{ secrets.TAILNET_KEY }}

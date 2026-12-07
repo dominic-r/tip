@@ -1,0 +1,83 @@
+name: Notify failure
+description: Join the d5 tailnet and report a failed workflow run to notify.d5apis.ca
+
+inputs:
+  tailnet-key:
+    description: Reusable ephemeral Headscale pre-auth key for control.pandafusion.si
+    required: true
+  channel:
+    description: Target notify channel
+    required: false
+    default: builds
+  summary:
+    description: Optional summary of failed jobs
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+      with:
+        authkey: ${{ inputs.tailnet-key }}
+        version: 1.104.5
+        sha256sum: 720cbbccbfc03d8b55df72afc19e5a72e31b0f65934700aa6fa38074d4ad7bf7
+        hostname: ci-tip-${{ github.run_id }}-${{ github.run_attempt }}
+        args: --login-server=https://control.pandafusion.si
+
+    - name: Send failure alert to notify.d5apis.ca
+      shell: bash
+      env:
+        NOTIFY_CHANNEL: ${{ inputs.channel }}
+        NOTIFY_SUMMARY: ${{ inputs.summary }}
+        WORKFLOW_NAME: ${{ github.workflow }}
+        REPO_NAME: ${{ github.repository }}
+        REF_NAME: ${{ github.ref_name }}
+        EVENT_NAME: ${{ github.event_name }}
+        RUN_ID: ${{ github.run_id }}
+        RUN_NUMBER: ${{ github.run_number }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        set -euo pipefail
+        if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" || -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]]; then
+          echo "::error::Missing GitHub OIDC request environment (add permissions: id-token: write)"
+          exit 1
+        fi
+        token=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+          "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https://notify.d5apis.ca" | jq -er '.value')
+        body="Workflow ${WORKFLOW_NAME} failed in ${REPO_NAME} (run #${RUN_NUMBER})."
+        if [[ -n "${NOTIFY_SUMMARY}" ]]; then
+          body="${body} ${NOTIFY_SUMMARY}"
+        fi
+        payload=$(jq -nc \
+          --arg channel "${NOTIFY_CHANNEL}" \
+          --arg title "tip build failed: ${WORKFLOW_NAME}" \
+          --arg body "${body}" \
+          --arg source "${REPO_NAME}" \
+          --arg url "${RUN_URL}" \
+          --arg workflow "${WORKFLOW_NAME}" \
+          --arg ref "${REF_NAME}" \
+          --arg event "${EVENT_NAME}" \
+          --arg run_id "${RUN_ID}" \
+          --arg dedupe "tip:${WORKFLOW_NAME}:${RUN_ID}" \
+          '{
+            channel: $channel,
+            severity: "SEVERITY_ERROR",
+            title: $title,
+            body: $body,
+            source: $source,
+            url: $url,
+            fields: {
+              workflow: $workflow,
+              ref: $ref,
+              event: $event,
+              run_id: $run_id
+            },
+            dedupeKey: $dedupe
+          }')
+        curl -fsS -X POST \
+          -H "Authorization: Bearer ${token}" \
+          -H "Content-Type: application/json" \
+          -d "${payload}" \
+          "https://notify.d5apis.ca/v1internal/d5.notify.v1internal.NotifyService/Send"
+        echo ""

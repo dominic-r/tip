@@ -448,3 +448,21 @@ jobs:
           if ! gh release view "$TAG" --repo d5/tip > /dev/null 2>&1; then
             gh release create --repo d5/tip --title "$TAG" --notes "$NOTES" -- "$TAG" *
           fi
+
+  notify-failure:
+    if: ${{ always() && contains(needs.*.result, 'failure') }}
+    needs: [version, build_bundle, linux_cli, macos_arm64, release]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: env.TAILNET_KEY != ''
+        env:
+          TAILNET_KEY: ${{ secrets.TAILNET_KEY }}
+        uses: ./.github/actions/notify-failure
+        with:
+          tailnet-key: ${{ secrets.TAILNET_KEY }}
