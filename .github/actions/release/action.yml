@@ -25,8 +25,9 @@ runs:
         fi
         sha256sum -- *.tar.gz > SHA256SUMS
         echo released=false >> "$GITHUB_OUTPUT"
-    # consumers check each archive was built by this workflow on main: gh attestation verify --signer-workflow
-    - if: steps.sum.outputs.released == 'false'
+    # consumers check each archive was built by this workflow on main: gh attestation verify --bundle
+    - id: attest
+      if: steps.sum.outputs.released == 'false'
       uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
       with:
         subject-path: dist/*.tar.gz
@@ -37,5 +38,9 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         TAG: ${{ inputs.tag }}
         NOTES: ${{ inputs.notes }}
+        BUNDLE: ${{ steps.attest.outputs.bundle-path }}
       # the tag names the commit this workflow ran from, the one its attestations name
-      run: gh release create --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes "$NOTES" -- "$TAG" *.tar.gz SHA256SUMS
+      run: |
+        test -s "$BUNDLE"
+        cp -- "$BUNDLE" attestation.sigstore.json
+        gh release create --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes "$NOTES" -- "$TAG" *.tar.gz SHA256SUMS attestation.sigstore.json
