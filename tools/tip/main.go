@@ -1,8 +1,10 @@
-// Command tip holds the build-time checks for dominic-r/tip targets.
+// Command tip holds the build-time checks and version resolution for dominic-r/tip targets.
 //
 // Usage:
 //
 //	tip check [--comment C] [--glibc V] [--minos V] [--stamp FILE] DIR
+//	tip smoke ARCHIVE SPEC_FILE
+//	tip resolve sqlite|mpfr
 package main
 
 import (
@@ -17,12 +19,19 @@ func main() {
 	switch os.Args[1] {
 	case "check":
 		os.Exit(runCheck(os.Args[2:]))
+	case "smoke":
+		os.Exit(runSmoke(os.Args[2:]))
+	case "resolve":
+		os.Exit(runResolve(os.Args[2:]))
 	default:
 		usage()
 	}
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: tip check [--comment C] [--glibc V] [--minos V] [--stamp FILE] DIR")
+	fmt.Fprintln(os.Stderr, `usage:
+  tip check [--comment C] [--glibc V] [--minos V] [--stamp FILE] DIR
+  tip smoke ARCHIVE SPEC_FILE
+  tip resolve sqlite|mpfr`)
 	os.Exit(2)
 }

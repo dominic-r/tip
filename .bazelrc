@@ -18,11 +18,15 @@ build --action_env=NIX_LD_LIBRARY_PATH
 build --action_env=NIX_LD
 test --test_env=PATH
 
-# C/C++ comes only from the zig toolchains in MODULE.bazel: never auto-detect the runner's compiler, and on Linux
-# build exec-config tools for an execution platform the zig toolchains match.
+# C/C++ comes only from the zig toolchains in MODULE.bazel: never auto-detect the runner's compiler, and build
+# exec-config tools for an execution platform the zig toolchains match.
 common --enable_platform_specific_config
 common:linux --extra_execution_platforms=//platforms:linux_exec
+common:macos --extra_execution_platforms=//platforms:darwin_exec
 common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+
+# The Xcode behind //platforms:darwin_*_xcode, building for the same macOS minimum as the zig toolchains.
+common:macos --xcode_version=16.4 --macos_minimum_os=13.0 --host_macos_minimum_os=13.0
 
 build --verbose_failures
 test --test_output=errors

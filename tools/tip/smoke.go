@@ -1,0 +1,207 @@
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+// smokeCheck is one entry of a tip smoke spec. Paths are relative to the unpacked tree, which is also the working
+// directory of every run.
+type smokeCheck struct {
+	File       string   `json:"file,omitempty"`        // this file must exist
+	Run        []string `json:"run,omitempty"`         // run this argv; it must exit 0
+	Stdout     *string  `json:"stdout,omitempty"`      // trimmed stdout must equal this
+	StdoutFile string   `json:"stdout_file,omitempty"` // trimmed stdout must equal this file's trimmed contents
+	Contains   string   `json:"contains,omitempty"`    // stdout and stderr together must contain this
+}
+
+func runSmoke(args []string) int {
+	if len(args) != 2 {
+		usage()
+	}
+	problems, err := smoke(args[0], args[1])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "tip smoke:", err)
+		return 1
+	}
+	for _, p := range problems {
+		fmt.Fprintln(os.Stderr, "tip smoke: "+p)
+	}
+	if len(problems) > 0 {
+		return 1
+	}
+	return 0
+}
+
+// smoke unpacks archive and returns one line per check in specFile that fails.
+func smoke(archive, specFile string) ([]string, error) {
+	checks, err := readSmokeSpec(specFile)
+	if err != nil {
+		return nil, err
+	}
+	tree, err := os.MkdirTemp("", "tip-smoke-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tree)
+	if err := unpack(archive, tree); err != nil {
+		return nil, fmt.Errorf("unpack %s: %w", archive, err)
+	}
+
+	var problems []string
+	for _, c := range checks {
+		if err := c.run(tree); err != nil {
+			spec, _ := json.Marshal(c)
+			problems = append(problems, fmt.Sprintf("%s: %v", spec, err))
+		}
+	}
+	return problems, nil
+}
+
+func readSmokeSpec(path string) ([]smokeCheck, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	var checks []smokeCheck
+	if err := d.Decode(&checks); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if len(checks) == 0 {
+		return nil, fmt.Errorf("%s: no checks", path)
+	}
+	for i, c := range checks {
+		if err := c.validate(); err != nil {
+			return nil, fmt.Errorf("%s: check %d: %w", path, i, err)
+		}
+	}
+	return checks, nil
+}
+
+func (c smokeCheck) validate() error {
+	expects := 0
+	for _, set := range []bool{c.Stdout != nil, c.StdoutFile != "", c.Contains != ""} {
+		if set {
+			expects++
+		}
+	}
+	switch {
+	case c.File != "" && (len(c.Run) > 0 || expects > 0):
+		return errors.New(`"file" takes no "run", "stdout", "stdout_file" or "contains"`)
+	case c.File != "":
+		return nil
+	case len(c.Run) == 0:
+		return errors.New(`set "file" or "run"`)
+	case expects != 1:
+		return errors.New(`"run" takes exactly one of "stdout", "stdout_file" or "contains"`)
+	}
+	return nil
+}
+
+func (c smokeCheck) run(tree string) error {
+	if c.File != "" {
+		_, err := os.Stat(filepath.Join(tree, c.File))
+		return err
+	}
+	cmd := exec.Command(filepath.Join(tree, c.Run[0]), c.Run[1:]...)
+	cmd.Dir = tree
+	var stdout, both bytes.Buffer
+	cmd.Stdout = io.MultiWriter(&stdout, &both)
+	cmd.Stderr = &both
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%v; output:\n%s", err, both.String())
+	}
+	got := strings.TrimSpace(stdout.String())
+	switch {
+	case c.Stdout != nil:
+		if want := strings.TrimSpace(*c.Stdout); got != want {
+			return fmt.Errorf("stdout %q, want %q", got, want)
+		}
+	case c.StdoutFile != "":
+		data, err := os.ReadFile(filepath.Join(tree, c.StdoutFile))
+		if err != nil {
+			return err
+		}
+		if want := strings.TrimSpace(string(data)); got != want {
+			return fmt.Errorf("stdout %q, want %q from %s", got, want, c.StdoutFile)
+		}
+	case !strings.Contains(both.String(), c.Contains):
+		return fmt.Errorf("output does not contain %q; output:\n%s", c.Contains, both.String())
+	}
+	return nil
+}
+
+// unpack extracts a .tar.gz into dir, dropping the first path component of every entry. os.Root keeps every entry,
+// symlinks included, inside dir.
+func unpack(archive, dir string) error {
+	f, err := os.Open(archive)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+
+	tr := tar.NewReader(gz)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		_, name, _ := strings.Cut(strings.TrimPrefix(h.Name, "./"), "/")
+		if name = strings.TrimSuffix(name, "/"); name == "" {
+			continue
+		}
+		if parent := filepath.Dir(name); parent != "." {
+			if err := root.MkdirAll(parent, 0o755); err != nil {
+				return err
+			}
+		}
+		switch h.Typeflag {
+		case tar.TypeDir:
+			err = root.MkdirAll(name, 0o755)
+		case tar.TypeReg:
+			err = writeEntry(root, name, h.FileInfo().Mode().Perm(), tr)
+		case tar.TypeSymlink:
+			err = root.Symlink(h.Linkname, name)
+		default:
+			err = fmt.Errorf("%s: unsupported tar entry type %q", h.Name, h.Typeflag)
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+func writeEntry(root *os.Root, name string, perm os.FileMode, r io.Reader) error {
+	f, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, perm)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(f, r); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}

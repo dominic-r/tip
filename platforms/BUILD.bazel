@@ -1,6 +1,20 @@
-# Target platforms for tip_archive, and the Linux execution platform that makes exec-config C/C++ tools build with
-# zig instead of the runner's compiler.
+# Target platforms for tip_archive, and the execution platforms that make exec-config C/C++ tools build with zig
+# instead of the runner's compiler.
 package(default_visibility = ["//visibility:public"])
+
+# The C/C++ toolchain a platform builds with. The zig toolchains require :zig (MODULE.bazel), so apple_support's
+# Xcode toolchain is the only one that matches the :xcode platforms.
+constraint_setting(name = "cc")
+
+constraint_value(
+    name = "zig",
+    constraint_setting = ":cc",
+)
+
+constraint_value(
+    name = "xcode",
+    constraint_setting = ":cc",
+)
 
 platform(
     name = "linux_amd64",
@@ -8,6 +22,7 @@ platform(
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
         "@zig_sdk//libc:gnu.2.41",
+        ":zig",
     ],
 )
 
@@ -17,6 +32,7 @@ platform(
         "@platforms//os:linux",
         "@platforms//cpu:aarch64",
         "@zig_sdk//libc:gnu.2.41",
+        ":zig",
     ],
 )
 
@@ -25,6 +41,7 @@ platform(
     constraint_values = [
         "@platforms//os:macos",
         "@platforms//cpu:x86_64",
+        ":zig",
     ],
 )
 
@@ -33,11 +50,40 @@ platform(
     constraint_values = [
         "@platforms//os:macos",
         "@platforms//cpu:aarch64",
+        ":zig",
+    ],
+)
+
+# For targets that need Apple's SDK frameworks (ggml's Metal and Accelerate): the pinned Xcode on a macOS runner.
+platform(
+    name = "darwin_amd64_xcode",
+    constraint_values = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+        ":xcode",
+    ],
+)
+
+platform(
+    name = "darwin_arm64_xcode",
+    constraint_values = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+        ":xcode",
     ],
 )
 
 platform(
     name = "linux_exec",
-    constraint_values = ["@zig_sdk//libc:gnu.2.41"],
+    constraint_values = [
+        "@zig_sdk//libc:gnu.2.41",
+        ":zig",
+    ],
+    parents = ["@platforms//host"],
+)
+
+platform(
+    name = "darwin_exec",
+    constraint_values = [":zig"],
     parents = ["@platforms//host"],
 )

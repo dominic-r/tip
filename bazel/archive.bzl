@@ -1,5 +1,7 @@
-"""tip_archive: release tarballs built for each platform in //platforms and checked by `tip check`."""
+"""tip_archive: release tarballs for each platform in //platforms, checked by `tip check`; tip_smoke tests them."""
 
+load("@bazel_skylib//rules:native_binary.bzl", "native_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_pkg//pkg:providers.bzl", "PackageFilesInfo")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@tip_env//:env.bzl", "TIP_VERSION")
@@ -7,13 +9,17 @@ load("@tip_env//:env.bzl", "TIP_VERSION")
 _PLATFORMS = ["linux_amd64", "linux_arm64", "darwin_amd64", "darwin_arm64"]
 _CHECK_FLAGS = ["comment", "glibc", "minos"]
 
+# Release files are optimized whatever the command line's --compilation_mode.
 def _platform_transition_impl(_settings, attr):
-    return {"//command_line_option:platforms": [str(attr.platform)]}
+    return {
+        "//command_line_option:platforms": [str(attr.platform)],
+        "//command_line_option:compilation_mode": "opt",
+    }
 
 _platform_transition = transition(
     implementation = _platform_transition_impl,
     inputs = [],
-    outputs = ["//command_line_option:platforms"],
+    outputs = ["//command_line_option:platforms", "//command_line_option:compilation_mode"],
 )
 
 def _tip_archive_impl(ctx):
@@ -68,7 +74,7 @@ _tip_archive = rule(
     },
 )
 
-def tip_archive(name, srcs, check, package_dir = None):
+def tip_archive(name, srcs, check, package_dir = None, platforms = {}):
     """Declares `:<os>_<arch>` for each platform in //platforms: `srcs` built for it, packed by pkg_tar, and checked.
 
     Building `:<os>_<arch>` writes `<os>_<arch>.tar.gz` in the package's bazel-bin directory.
@@ -78,15 +84,21 @@ def tip_archive(name, srcs, check, package_dir = None):
       srcs: what pkg_tar packs, such as pkg_files targets.
       check: the `tip check` flags, {"comment": ..., "glibc": ..., "minos": ...}; a missing or empty value skips that rule.
       package_dir: the directory the files sit under in the tarball; `<version>.<os>-<arch>` by default.
+      platforms: the platform to build an output with instead of //platforms:<os>_<arch>, such as
+        {"darwin_arm64": "//platforms:darwin_arm64_xcode"}.
     """
     unknown = [k for k in check if k not in _CHECK_FLAGS]
     if unknown:
         fail("tip_archive: unknown check keys %s; use %s" % (unknown, _CHECK_FLAGS))
+    unknown = [k for k in platforms if k not in _PLATFORMS]
+    if unknown:
+        fail("tip_archive: unknown platforms %s; use %s" % (unknown, _PLATFORMS))
     version = TIP_VERSION if TIP_VERSION != "dev" else (name + "-dev")
 
     for plat in _PLATFORMS:
         os_name, arch = plat.split("_")
         tar = "%s_%s_tar" % (name, plat)
+        platform = platforms.get(plat, "//platforms:" + plat)
         pkg_tar(
             name = tar,
             srcs = srcs,
@@ -97,9 +109,37 @@ def tip_archive(name, srcs, check, package_dir = None):
         )
         _tip_archive(
             name = plat,
-            platform = "//platforms:" + plat,
+            platform = platform,
             tar = ":" + tar,
             srcs = srcs,
+            # Xcode exists only on a macOS runner; elsewhere `bazel build //targets/...` skips the output.
+            target_compatible_with = ["@platforms//os:macos"] if platform.endswith("_xcode") else [],
             visibility = ["//visibility:public"],
             **check
         )
+
+def tip_smoke(name, checks):
+    """Declares a test that runs `tip smoke` on the host's archive from tip_archive in this package.
+
+    Args:
+      name: the test's name; `.github/actions/bazel-build` runs `:smoke`.
+      checks: the `tip smoke` checks, a list such as [{"file": "lib/libx.a"}, {"run": ["bin/x", "--version"],
+        "contains": "x "}], or a dict from //bazel config_setting labels to such lists when they differ by host.
+    """
+    spec = name + "_checks"
+    if type(checks) == "dict":
+        content = select({k: [json.encode(v)] for k, v in checks.items()})
+    else:
+        content = [json.encode(checks)]
+    write_file(
+        name = spec,
+        out = spec + ".json",
+        content = content,
+    )
+    host = {"//bazel:" + p: ":" + p for p in _PLATFORMS}
+    native_test(
+        name = name,
+        src = "//tools/tip",
+        data = [":" + spec] + select({k: [v] for k, v in host.items()}),
+        args = select({k: ["smoke", "$(rootpath %s)" % v, "$(rootpath :%s)" % spec] for k, v in host.items()}),
+    )

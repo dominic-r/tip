@@ -4,6 +4,10 @@ Locally (`bazel build //targets/<name>:<platform>`), each upstream source comes 
 targets/sources.json. In CI, workflows run resolve-version, check out the exact resolved commit into src/, and pass
 --repo_env=TIP_TARGET=<name> --repo_env=TIP_SRC_DIR=/abs/path/to/src --repo_env=TIP_VERSION=<version>
 --repo_env=TIP_UPSTREAM_SHA=<sha>.
+
+A sources.json entry with "tree": true is a source tree instead of a tarball: @upstream_<name> holds the commit's files
+with targets/<name>/upstream.BUILD as its BUILD.bazel, for Starlark rules to build. It ignores TIP_SRC_DIR and
+downloads TIP_UPSTREAM_SHA from GitHub.
 """
 
 def _tip_env_impl(rctx):
@@ -57,6 +61,43 @@ _upstream_source_repo = repository_rule(
     environ = ["TIP_TARGET", "TIP_SRC_DIR", "TIP_UPSTREAM_SHA"],
 )
 
+# Files that would make Bazel read upstream's own build definitions instead of upstream.BUILD.
+_UPSTREAM_BUILD_FILES = ["BUILD", "BUILD.bazel", "WORKSPACE", "WORKSPACE.bazel", "MODULE.bazel", "REPO.bazel"]
+
+def _upstream_tree_impl(rctx):
+    sha = rctx.attr.default_sha
+    if rctx.getenv("TIP_TARGET", "") == rctx.attr.target:
+        sha = rctx.getenv("TIP_UPSTREAM_SHA", "")
+        if not sha:
+            fail("TIP_TARGET is %s but TIP_UPSTREAM_SHA is empty; set it to the commit to build" % rctx.attr.target)
+    rctx.download_and_extract(
+        url = "https://github.com/%s/archive/%s.tar.gz" % (rctx.attr.repo, sha),
+        stripPrefix = "%s-%s" % (rctx.attr.repo.split("/")[1], sha),
+    )
+
+    # Starlark has no while loop; the bound is far above any upstream's directory count.
+    dirs = [rctx.path(".")]
+    for _ in range(1000000):
+        if not dirs:
+            break
+        for p in dirs.pop().readdir():
+            if p.is_dir:
+                dirs.append(p)
+            elif p.basename in _UPSTREAM_BUILD_FILES:
+                rctx.delete(p)
+    rctx.symlink(rctx.attr.build_file, "BUILD.bazel")
+
+_upstream_tree_repo = repository_rule(
+    implementation = _upstream_tree_impl,
+    attrs = {
+        "target": attr.string(mandatory = True),
+        "repo": attr.string(mandatory = True),
+        "default_sha": attr.string(mandatory = True),
+        "build_file": attr.label(mandatory = True, allow_single_file = True),
+    },
+    environ = ["TIP_TARGET", "TIP_UPSTREAM_SHA"],
+)
+
 def _repo_name(target):
     return "upstream_" + target.replace("-", "_").replace(".", "_")
 
@@ -64,15 +105,24 @@ def _upstream_impl(mctx):
     _tip_env_repo(name = "tip_env")
     sources = json.decode(mctx.read(Label("//targets:sources.json")))
     for name, info in sorted(sources.items()):
-        _upstream_source_repo(
-            name = _repo_name(name),
-            target = name,
-            repo = info["repo"],
-            default_sha = info["sha"],
-        )
+        if info.get("tree"):
+            _upstream_tree_repo(
+                name = _repo_name(name),
+                target = name,
+                repo = info["repo"],
+                default_sha = info["sha"],
+                build_file = Label("//targets/%s:upstream.BUILD" % name),
+            )
+        else:
+            _upstream_source_repo(
+                name = _repo_name(name),
+                target = name,
+                repo = info["repo"],
+                default_sha = info["sha"],
+            )
     return mctx.extension_metadata(reproducible = True)
 
 upstream = module_extension(
     implementation = _upstream_impl,
-    doc = "Provides @tip_env and @upstream_<target> source archives.",
+    doc = "Provides @tip_env and @upstream_<target> source archives and trees.",
 )

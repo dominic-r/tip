@@ -1,21 +1,27 @@
 load("@rules_go//go:def.bzl", "go_binary", "go_test")
 
+_SRCS = [
+    "check.go",
+    "main.go",
+    "resolve.go",
+    "sha3.go",
+    "smoke.go",
+]
+
 go_binary(
     name = "tip",
-    srcs = [
-        "check.go",
-        "main.go",
-    ],
+    srcs = _SRCS,
     pure = "on",
     visibility = ["//visibility:public"],
 )
 
 go_test(
     name = "tip_test",
-    srcs = [
-        "check.go",
+    srcs = _SRCS + [
         "check_test.go",
-        "main.go",
+        "resolve_test.go",
+        "sha3_test.go",
+        "smoke_test.go",
     ],
     data = glob(["testdata/**"]),
 )
