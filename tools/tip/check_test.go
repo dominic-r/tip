@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	"encoding/binary"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,6 +29,11 @@ func TestCheck(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(wasm, "x.wasm"), wasmModule(nil, nil), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// A universal static library: lipo of an ar archive of a Mach-O object.
+	fat := t.TempDir()
+	if err := os.WriteFile(filepath.Join(fat, "libmain.a"), fatArchive(t, "testdata/macos_12.0/main.o"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name string
 		dir  string
@@ -46,6 +54,9 @@ func TestCheck(t *testing.T) {
 		}},
 		{"macos minos matches", "testdata/macos_12.0", rules{minos: "12.0"}, nil},
 		{"zig archive", "testdata/zig_archive", linux, nil},
+		{"universal archive", fat, rules{minos: "13.0"}, []string{
+			"libmain.a: minos 12.0, not 13.0",
+		}},
 		{"symlinked directory", linked, linux, []string{
 			"lib/gettid: needs GLIBC_2.42, newer than 2.41",
 		}},
@@ -64,4 +75,30 @@ func TestCheck(t *testing.T) {
 			}
 		})
 	}
+}
+
+// fatArchive returns a universal file with one slice: an ar archive holding the object at path.
+func fatArchive(t *testing.T, path string) []byte {
+	t.Helper()
+	obj, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ar bytes.Buffer
+	ar.WriteString("!<arch>\n")
+	fmt.Fprintf(&ar, "%-16s%-12s%-6s%-6s%-8s%-10d`\n", "main.o/", "0", "0", "0", "644", len(obj))
+	ar.Write(obj)
+	if len(obj)%2 == 1 {
+		ar.WriteByte('\n')
+	}
+	const offset = 4096
+	hdr := make([]byte, offset)
+	binary.BigEndian.PutUint32(hdr, 0xcafebabe)
+	binary.BigEndian.PutUint32(hdr[4:], 1)
+	binary.BigEndian.PutUint32(hdr[8:], 0x01000007) // CPU_TYPE_X86_64
+	binary.BigEndian.PutUint32(hdr[12:], 3)
+	binary.BigEndian.PutUint32(hdr[16:], offset)
+	binary.BigEndian.PutUint32(hdr[20:], uint32(ar.Len()))
+	binary.BigEndian.PutUint32(hdr[24:], 12)
+	return append(hdr, ar.Bytes()...)
 }

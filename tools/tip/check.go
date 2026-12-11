@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"debug/elf"
 	"debug/macho"
+	"encoding/binary"
 	"errors"
 	"flag"
 	"fmt"
@@ -153,6 +154,17 @@ func (c *checker) checkFile(path, name string) (bool, error) {
 		c.checkComments(name, comments)
 		return true, c.checkLinking(name, ef)
 	case "macho":
+		if parts, ok := fatArchives(f); ok {
+			var members []*io.SectionReader
+			for _, s := range parts {
+				m, err := arMembers(s, s.Size())
+				if err != nil {
+					return true, err
+				}
+				members = append(members, m...)
+			}
+			return true, c.checkMembers(name, members)
+		}
 		minos, err := machoMinos(f)
 		if err != nil {
 			return true, err
@@ -194,6 +206,11 @@ func (c *checker) checkArchive(name string, r io.ReaderAt, size int64) error {
 	if err != nil {
 		return err
 	}
+	return c.checkMembers(name, members)
+}
+
+// checkMembers checks the members of one or more ar archives as one unit, as checkArchive does.
+func (c *checker) checkMembers(name string, members []*io.SectionReader) error {
 	var comments, minos []string
 	isMacho := false
 	for _, m := range members {
@@ -223,6 +240,28 @@ func (c *checker) checkArchive(name string, r io.ReaderAt, size int64) error {
 		c.checkComments(name, comments)
 	}
 	return nil
+}
+
+// fatArchives returns the slices of a universal file whose slices are all ar archives, such as a universal static
+// library from lipo, which debug/macho cannot read; ok is false for any other file.
+func fatArchives(r io.ReaderAt) (parts []*io.SectionReader, ok bool) {
+	hdr := make([]byte, 8)
+	if _, err := r.ReadAt(hdr, 0); err != nil || binary.BigEndian.Uint32(hdr) != macho.MagicFat {
+		return nil, false
+	}
+	n := binary.BigEndian.Uint32(hdr[4:])
+	arch := make([]byte, 20) // struct fat_arch: cputype, cpusubtype, offset, size, align
+	for i := range n {
+		if _, err := r.ReadAt(arch, 8+int64(i)*20); err != nil {
+			return nil, false
+		}
+		s := io.NewSectionReader(r, int64(binary.BigEndian.Uint32(arch[8:])), int64(binary.BigEndian.Uint32(arch[12:])))
+		if magic(s) != "ar" {
+			return nil, false
+		}
+		parts = append(parts, s)
+	}
+	return parts, n > 0
 }
 
 // arMembers returns the members of a System V/GNU or BSD ar archive, symbol and name tables included.
