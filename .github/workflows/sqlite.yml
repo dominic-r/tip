@@ -1,0 +1,100 @@
+name: sqlite
+
+on:
+  schedule:
+    - cron: '25 11 * * *'
+  workflow_dispatch:
+
+# write only in the release job, the one job that runs nothing from upstream
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-26.04
+    outputs:
+      sqlite: ${{ steps.v.outputs.sqlite }}
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash targets/sqlite/version.sh >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-26.04, platform: linux/amd64}
+          - {os: ubuntu-26.04-arm, platform: linux/arm64}
+          - {os: macos-15, platform: darwin/arm64 darwin/amd64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/bazel-build
+        with:
+          target: sqlite
+          version: ${{ needs.version.outputs.version }}
+          platforms: ${{ matrix.platform }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ strategy.job-index }}
+          path: dist/*.tar.gz
+
+  release:
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    needs: [version, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-26.04
+    env:
+      GHE_TOKEN: ${{ secrets.GHE_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: ./.github/actions/release
+        with:
+          tag: ${{ needs.version.outputs.tag }}
+          notes: sqlite ${{ needs.version.outputs.sqlite }}
+          token: ${{ github.token }}
+      - if: env.GHE_TOKEN != ''
+        uses: ./.github/actions/mirror-ghe
+        with:
+          repo: d5/tip
+          tag: ${{ needs.version.outputs.tag }}
+          notes: sqlite ${{ needs.version.outputs.sqlite }}
+          token: ${{ env.GHE_TOKEN }}
+
+  notify-failure:
+    if: ${{ always() && contains(needs.*.result, 'failure') }}
+    needs: [version, build, release]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: env.TAILNET_KEY != ''
+        env:
+          TAILNET_KEY: ${{ secrets.TAILNET_KEY }}
+        uses: ./.github/actions/notify-failure
+        with:
+          tailnet-key: ${{ secrets.TAILNET_KEY }}
