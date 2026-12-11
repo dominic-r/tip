@@ -7,6 +7,8 @@ b="build-$PLATFORM_OS-$PLATFORM_ARCH"
 cmake_args=(
   -S . -B "$b" -G Ninja
   -DCMAKE_BUILD_TYPE=Release
+  # Abseil 20250814+ refuses compilers that default to C++ < 17, and Apple Clang still defaults to gnu++98
+  -DCMAKE_CXX_STANDARD=17
   -DCMAKE_INSTALL_PREFIX="$prefix"
   -Dprotobuf_BUILD_TESTS=OFF
   -Dprotobuf_BUILD_CONFORMANCE=OFF
