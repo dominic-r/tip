@@ -47,7 +47,6 @@ jobs:
       - uses: ./.github/actions/bazel-build
         with:
           target: headscale
-          repo: https://github.com/juanfont/headscale
           sha: ${{ needs.version.outputs.sha }}
           version: ${{ needs.version.outputs.version }}
           platforms: ${{ matrix.platform }}

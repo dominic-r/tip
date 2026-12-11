@@ -43,7 +43,6 @@ jobs:
       - uses: ./.github/actions/bazel-build
         with:
           target: quickjs
-          repo: https://github.com/quickjs-ng/quickjs
           sha: ${{ needs.version.outputs.sha }}
           version: ${{ needs.version.outputs.version }}
           platforms: wasi/wasm32

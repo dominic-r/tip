@@ -1,13 +1,11 @@
 """Upstream source repositories and CI version overrides for dominic-r/tip.
 
 Locally (`bazel build //targets/<name>:<platform>`), each upstream source comes from the default pinned commit in
-targets/sources.json. In CI, workflows run resolve-version, check out the exact resolved commit into src/, and pass
---repo_env=TIP_TARGET=<name> --repo_env=TIP_SRC_DIR=/abs/path/to/src --repo_env=TIP_VERSION=<version>
---repo_env=TIP_UPSTREAM_SHA=<sha>.
+targets/sources.json. In CI, workflows run resolve-version and pass --repo_env=TIP_TARGET=<name>
+--repo_env=TIP_VERSION=<version> --repo_env=TIP_UPSTREAM_SHA=<sha>.
 
-A sources.json entry with "tree": true is a source tree instead of a tarball: @upstream_<name> holds the commit's files
-with targets/<name>/upstream.BUILD as its BUILD.bazel, for Starlark rules to build, and commit.bzl, whose COMMIT names
-the commit. It ignores TIP_SRC_DIR and downloads TIP_UPSTREAM_SHA from GitHub. The entry's "patches" names patch files
+@upstream_<name> holds the files of the commit's GitHub archive with targets/<name>/upstream.BUILD as its BUILD.bazel,
+for Starlark rules to build, and commit.bzl, whose COMMIT names the commit. The entry's "patches" names patch files
 in targets/<name>/, applied in order with -p1 by Bazel's own patcher, which takes `git diff` output (it rejected a plain
 `diff -ru` of the same change). Its "delete" names paths removed before anything else, such as a symlink loop that
 Bazel's glob cannot read.
@@ -21,54 +19,12 @@ SHA-256 targets/lean/sha256.json pins for it. CI passes the SHA-256s `tip resolv
 """
 
 def _tip_env_impl(rctx):
-    version = rctx.getenv("TIP_VERSION", "dev")
-    sha = rctx.getenv("TIP_UPSTREAM_SHA", "")
-    rctx.file("env.bzl", 'TIP_VERSION = %r\nTIP_UPSTREAM_SHA = %r\n' % (version, sha))
+    rctx.file("env.bzl", "TIP_VERSION = %r\n" % rctx.getenv("TIP_VERSION", "dev"))
     rctx.file("BUILD.bazel", 'exports_files(["env.bzl"])\n')
 
 _tip_env_repo = repository_rule(
     implementation = _tip_env_impl,
-    environ = ["TIP_VERSION", "TIP_UPSTREAM_SHA"],
-)
-
-def _upstream_source_impl(rctx):
-    override_target = rctx.getenv("TIP_TARGET", "")
-    override_dir = rctx.getenv("TIP_SRC_DIR", "")
-    override_sha = rctx.getenv("TIP_UPSTREAM_SHA", "")
-
-    if override_dir and override_target == rctx.attr.target:
-        # Pack the checked-out CI source tree (excluding .git) into a single tar so nested upstream BUILD.bazel files
-        # never collide with Bazel packages and the action remains sandbox-friendly.
-        res = rctx.execute(["tar", "--exclude=.git", "-C", override_dir, "-cf", "source.tar", "."])
-        if res.return_code != 0:
-            fail("pack TIP_SRC_DIR %s for %s: %s" % (override_dir, rctx.attr.target, res.stderr))
-        sha = override_sha or rctx.attr.default_sha
-        archive_file = "source.tar"
-    else:
-        url = "https://github.com/%s/archive/%s.tar.gz" % (rctx.attr.repo, rctx.attr.default_sha)
-        rctx.download(url = url, output = "source.tar.gz")
-        sha = rctx.attr.default_sha
-        archive_file = "source.tar.gz"
-
-    rctx.file("SHA", sha + "\n")
-    rctx.file("BUILD.bazel", """package(default_visibility = ["//visibility:public"])
-
-alias(
-    name = "source",
-    actual = %r,
-)
-
-exports_files([%r, "SHA"])
-""" % (archive_file, archive_file))
-
-_upstream_source_repo = repository_rule(
-    implementation = _upstream_source_impl,
-    attrs = {
-        "target": attr.string(mandatory = True),
-        "repo": attr.string(mandatory = True),
-        "default_sha": attr.string(mandatory = True),
-    },
-    environ = ["TIP_TARGET", "TIP_SRC_DIR", "TIP_UPSTREAM_SHA"],
+    environ = ["TIP_VERSION"],
 )
 
 # Files that would make Bazel read upstream's own build definitions instead of upstream.BUILD.
@@ -225,7 +181,7 @@ def _upstream_impl(mctx):
                 sha256 = info["sha256"],
                 build_file = Label("//targets/%s:upstream.BUILD" % name),
             )
-        elif info.get("tree"):
+        else:
             _upstream_tree_repo(
                 name = _repo_name(name),
                 target = name,
@@ -235,17 +191,10 @@ def _upstream_impl(mctx):
                 patches = [Label("//targets/%s:%s" % (name, f)) for f in info.get("patches", [])],
                 delete = info.get("delete", []),
             )
-        else:
-            _upstream_source_repo(
-                name = _repo_name(name),
-                target = name,
-                repo = info["repo"],
-                default_sha = info["sha"],
-            )
     _lean_repos(mctx)
     return mctx.extension_metadata(reproducible = True)
 
 upstream = module_extension(
     implementation = _upstream_impl,
-    doc = "Provides @tip_env, @upstream_<target> source archives and trees, @upstream_sqlite and @upstream_lean_<platform>.",
+    doc = "Provides @tip_env, @upstream_<target> source trees, @upstream_sqlite and @upstream_lean_<platform>.",
 )

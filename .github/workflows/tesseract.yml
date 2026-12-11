@@ -44,7 +44,6 @@ jobs:
       - uses: ./.github/actions/bazel-build
         with:
           target: tesseract
-          repo: https://github.com/tesseract-ocr/tesseract
           sha: ${{ needs.version.outputs.sha }}
           version: ${{ needs.version.outputs.version }}
           platforms: wasi/wasm32

@@ -3,7 +3,6 @@ package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "archive.bzl",
-    "defs.bzl",
     "go.bzl",
     "lake.bzl",
     "toolchains.bzl",

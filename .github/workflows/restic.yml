@@ -47,7 +47,6 @@ jobs:
       - uses: ./.github/actions/bazel-build
         with:
           target: restic
-          repo: https://github.com/restic/restic
           sha: ${{ needs.version.outputs.sha }}
           version: ${{ needs.version.outputs.version }}
           platforms: ${{ matrix.platform }}

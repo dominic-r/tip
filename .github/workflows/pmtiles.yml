@@ -47,7 +47,6 @@ jobs:
       - uses: ./.github/actions/bazel-build
         with:
           target: pmtiles
-          repo: https://github.com/protomaps/go-pmtiles
           sha: ${{ needs.version.outputs.sha }}
           version: ${{ needs.version.outputs.version }}
           platforms: ${{ matrix.platform }}
