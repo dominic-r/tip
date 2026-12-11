@@ -31,19 +31,20 @@ const xssiPrefix = ")]}'\n"
 var (
 	// stampPattern finds the d5.YYYYMMDD.N stamp in a tip tag, which becomes the attestation's release rYYYYMMDD.N.
 	stampPattern = regexp.MustCompile(`-d5\.([0-9]{8})\.([1-9][0-9]*)(?:-|$)`)
-	// productPattern is the d5 label signing.d5apis.ca takes as a product: tip's target names.
-	productPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+	// workflowRefPattern reads the workflow file from GITHUB_WORKFLOW_REF, such as
+	// dominic-r/tip/.github/workflows/ggml.yml@refs/heads/main. signing.d5apis.ca lets tip's identity sign only
+	// products named tip-*, so ggml.yml's archives are product tip-ggml.
+	workflowRefPattern = regexp.MustCompile(`^[^/]+/[^/]+/\.github/workflows/([a-z][a-z0-9-]{0,57})\.yml@`)
 	// platformPattern is signing.d5apis.ca's platform label, such as linux-amd64.
 	platformPattern = regexp.MustCompile(`^[a-z0-9]+-[a-z0-9_]+$`)
 )
 
 // signArtifact is one file of a SignManifest request, in Connect's JSON names.
 type signArtifact struct {
-	Product  string            `json:"product"`
-	File     string            `json:"file"`
-	Platform string            `json:"platform"`
-	SHA256   string            `json:"sha256"`
-	Metadata map[string]string `json:"metadata,omitempty"`
+	Product  string `json:"product"`
+	File     string `json:"file"`
+	Platform string `json:"platform"`
+	SHA256   string `json:"sha256"`
 }
 
 type signManifestRequest struct {
@@ -53,22 +54,20 @@ type signManifestRequest struct {
 	Artifacts []signArtifact `json:"artifacts"`
 }
 
-// signManifestResponse holds the envelopes, which Connect's JSON writes as base64 since they are bytes fields.
+// signManifestResponse holds the signed d5.manifest-attestation.v1 envelope, which Connect's JSON writes as base64
+// since it is a bytes field. The per-artifact envelopes it also returns are not published: the manifest names every
+// file and sum under one signature.
 type signManifestResponse struct {
-	ManifestID       string `json:"manifestId"`
 	ManifestEnvelope []byte `json:"manifestEnvelope"`
-	Artifacts        []struct {
-		File     string `json:"file"`
-		SHA256   string `json:"sha256"`
-		Envelope []byte `json:"envelope"`
-	} `json:"artifacts"`
 }
 
-// attestations is attestations.d5.json: the signed release manifest, and each archive's d5.attestation.v1 envelope by
-// file name, as signing.d5apis.ca returned them.
-type attestations struct {
-	Manifest  json.RawMessage            `json:"manifest"`
-	Artifacts map[string]json.RawMessage `json:"artifacts"`
+// signedManifest is the part of the manifest envelope tip sign checks: its files and sums (base/signing's
+// ManifestEntry). The identity fields are the verifier's to check.
+type signedManifest struct {
+	Artifacts []struct {
+		File   string `json:"file"`
+		SHA256 string `json:"sha256"`
+	} `json:"artifacts"`
 }
 
 // platformFlag is a repeated --platform GLOB=OS-ARCH, for files whose names do not end in .<os>-<arch>.tar.gz.
@@ -91,26 +90,25 @@ func (p *platformFlag) Set(v string) error {
 func runSign(args []string) int {
 	fl := flag.NewFlagSet("sign", flag.ExitOnError)
 	server := fl.String("server", "https://signing.d5apis.ca", "signing service base URL")
-	product := fl.String("product", "", "the target, as signing.d5apis.ca's product")
 	tag := fl.String("tag", "", "the release's tag, holding its d5.YYYYMMDD.N stamp")
-	out := fl.String("out", "", "where to write the attestations, as JSON")
+	out := fl.String("out", "", "where to write the signed manifest")
 	var platforms platformFlag
 	fl.Var(&platforms, "platform", "GLOB=OS-ARCH for files without .<os>-<arch>.tar.gz; repeatable")
 	_ = fl.Parse(args)
-	if fl.NArg() == 0 || *product == "" || *tag == "" || *out == "" {
+	if fl.NArg() == 0 || *tag == "" || *out == "" {
 		usage()
 	}
-	if err := sign(*server, *product, *tag, platforms, *out, fl.Args(), os.Getenv); err != nil {
+	if err := sign(*server, *tag, platforms, *out, fl.Args(), os.Getenv); err != nil {
 		fmt.Fprintln(os.Stderr, "tip sign:", err)
 		return 1
 	}
 	return 0
 }
 
-// sign asks server to sign files as one release manifest, with this workflow run's OIDC token, and writes the
-// manifest and each file's attestation to out.
-func sign(server, product, tag string, platforms platformFlag, out string, files []string, getenv func(string) string) error {
-	req, err := manifestRequest(product, tag, platforms, files, getenv)
+// sign asks server to sign files as one release manifest, with this workflow run's OIDC token, and writes the signed
+// manifest to out.
+func sign(server, tag string, platforms platformFlag, out string, files []string, getenv func(string) string) error {
+	req, err := manifestRequest(tag, platforms, files, getenv)
 	if err != nil {
 		return err
 	}
@@ -122,22 +120,19 @@ func sign(server, product, tag string, platforms platformFlag, out string, files
 	if err != nil {
 		return err
 	}
-	got, err := collectAttestations(req, resp)
-	if err != nil {
+	if err := checkManifest(req, resp.ManifestEnvelope); err != nil {
 		return err
 	}
-	data, err := json.Marshal(got)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(out, append(data, '\n'), 0o644)
+	return os.WriteFile(out, resp.ManifestEnvelope, 0o644)
 }
 
-// manifestRequest sums files and names the release, commit and run the token must match.
-func manifestRequest(product, tag string, platforms platformFlag, files []string, getenv func(string) string) (signManifestRequest, error) {
-	if !productPattern.MatchString(product) {
-		return signManifestRequest{}, fmt.Errorf("product %q is not a d5 label (lowercase letters, digits, hyphens)", product)
+// manifestRequest sums files and names the product, release, commit and run the token must match.
+func manifestRequest(tag string, platforms platformFlag, files []string, getenv func(string) string) (signManifestRequest, error) {
+	w := workflowRefPattern.FindStringSubmatch(getenv("GITHUB_WORKFLOW_REF"))
+	if w == nil {
+		return signManifestRequest{}, fmt.Errorf("GITHUB_WORKFLOW_REF %q names no .github/workflows/<name>.yml; run tip sign in a workflow", getenv("GITHUB_WORKFLOW_REF"))
 	}
+	product := "tip-" + w[1]
 	m := stampPattern.FindStringSubmatch(tag)
 	if m == nil {
 		return signManifestRequest{}, fmt.Errorf("tag %q has no -d5.YYYYMMDD.N stamp", tag)
@@ -175,7 +170,6 @@ func manifestRequest(product, tag string, platforms platformFlag, files []string
 			File:     name,
 			Platform: platform,
 			SHA256:   sum,
-			Metadata: map[string]string{"tag": tag},
 		})
 	}
 	return req, nil
@@ -316,35 +310,34 @@ func do(req *http.Request) ([]byte, error) {
 	return nil, last
 }
 
-// collectAttestations checks that resp signed exactly req's files, with their sums, and keeps the envelopes.
-func collectAttestations(req signManifestRequest, resp signManifestResponse) (attestations, error) {
-	if !json.Valid(resp.ManifestEnvelope) {
-		return attestations{}, errors.New("SignManifest: the manifest envelope is not JSON")
+// checkManifest checks that envelope names exactly req's files with their sums, so a release never publishes an
+// attestation that disagrees with its SHA256SUMS.
+func checkManifest(req signManifestRequest, envelope []byte) error {
+	var m signedManifest
+	if err := json.Unmarshal(envelope, &m); err != nil {
+		return fmt.Errorf("SignManifest: the manifest envelope is not a manifest: %w", err)
 	}
 	want := map[string]string{}
 	for _, a := range req.Artifacts {
 		want[a.File] = a.SHA256
 	}
-	out := attestations{Manifest: resp.ManifestEnvelope, Artifacts: map[string]json.RawMessage{}}
-	for _, a := range resp.Artifacts {
+	seen := map[string]bool{}
+	for _, a := range m.Artifacts {
 		sum, ok := want[a.File]
-		if !ok || a.SHA256 != sum {
-			return attestations{}, fmt.Errorf("SignManifest attested %s with %s, which this release does not hold", a.File, a.SHA256)
+		if !ok || a.SHA256 != sum || seen[a.File] {
+			return fmt.Errorf("SignManifest's manifest names %s with %s, which this release does not hold once", a.File, a.SHA256)
 		}
-		if _, dup := out.Artifacts[a.File]; dup || !json.Valid(a.Envelope) {
-			return attestations{}, fmt.Errorf("SignManifest answered a duplicate or malformed envelope for %s", a.File)
-		}
-		out.Artifacts[a.File] = a.Envelope
+		seen[a.File] = true
 	}
-	if len(out.Artifacts) != len(want) {
+	if len(seen) != len(want) {
 		var missing []string
 		for f := range want {
-			if _, ok := out.Artifacts[f]; !ok {
+			if !seen[f] {
 				missing = append(missing, f)
 			}
 		}
 		slices.Sort(missing)
-		return attestations{}, fmt.Errorf("SignManifest attested no envelope for %s", strings.Join(missing, ", "))
+		return fmt.Errorf("SignManifest's manifest leaves out %s", strings.Join(missing, ", "))
 	}
-	return out, nil
+	return nil
 }

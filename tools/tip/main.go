@@ -9,7 +9,7 @@
 //	tip lake-build --lake FILE --src DIR --lean-version FILE --target T --name N [--timeout D] --out DIR
 //	tip smoke ARCHIVE SPEC_FILE
 //	tip resolve sqlite|mpfr|lean
-//	tip sign --product P --tag TAG --out FILE [--server URL] [--platform GLOB=OS-ARCH]... FILE...
+//	tip sign --tag TAG --out FILE [--server URL] [--platform GLOB=OS-ARCH]... FILE...
 package main
 
 import (
@@ -54,6 +54,6 @@ func usage() {
   tip lake-build --lake FILE --src DIR --lean-version FILE --target T --name N [--timeout D] --out DIR
   tip smoke ARCHIVE SPEC_FILE
   tip resolve sqlite|mpfr|lean
-  tip sign --product P --tag TAG --out FILE [--server URL] [--platform GLOB=OS-ARCH]... FILE...`)
+  tip sign --tag TAG --out FILE [--server URL] [--platform GLOB=OS-ARCH]... FILE...`)
 	os.Exit(2)
 }

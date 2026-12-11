@@ -29,7 +29,10 @@ common:macos --xcode_version=16.4 --macos_minimum_os=13.0 --host_macos_minimum_o
 build --verbose_failures
 test --test_output=errors
 
-# In CI, cache ONLY SHA-256-verified downloaded archives via --repository_cache
-# (never compiled build outputs).
+# In CI, the repository cache holds only downloads, which every job shares through the Actions cache: Bazel re-hashes
+# each file it reads from there against its pinned SHA-256 (DownloadCache.findCacheValue). The repo contents cache,
+# which Bazel 9 keeps in the same directory, holds extracted repositories that Bazel reuses without a check, so upstream
+# build code in one job could change a toolchain another job runs: CI turns it off. Never cache compiled build outputs.
 common:ci --repository_cache=~/.cache/bazel-repo-cache
+common:ci --repo_contents_cache=
 common:ci --show_timestamps
