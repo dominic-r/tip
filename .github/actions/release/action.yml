@@ -26,8 +26,28 @@ runs:
         sha256sum -- *.tar.gz > SHA256SUMS
         echo released=false >> "$GITHUB_OUTPUT"
     # consumers check each archive was built by this workflow on main: gh attestation verify --bundle
+    # Sigstore's transparency log sometimes answers 500. The release is made only after an attempt succeeds, and a
+    # retry at worst adds a second log entry for the same archives, so try three times, a minute apart.
     - id: attest
       if: steps.sum.outputs.released == 'false'
+      continue-on-error: true
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-path: dist/*.tar.gz
+    - if: steps.sum.outputs.released == 'false' && steps.attest.outcome == 'failure'
+      shell: bash
+      run: sleep 60
+    - id: attest2
+      if: steps.sum.outputs.released == 'false' && steps.attest.outcome == 'failure'
+      continue-on-error: true
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-path: dist/*.tar.gz
+    - if: steps.sum.outputs.released == 'false' && steps.attest2.outcome == 'failure'
+      shell: bash
+      run: sleep 60
+    - id: attest3
+      if: steps.sum.outputs.released == 'false' && steps.attest2.outcome == 'failure'
       uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
       with:
         subject-path: dist/*.tar.gz
@@ -38,7 +58,7 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         TAG: ${{ inputs.tag }}
         NOTES: ${{ inputs.notes }}
-        BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        BUNDLE: ${{ steps.attest.outputs.bundle-path || steps.attest2.outputs.bundle-path || steps.attest3.outputs.bundle-path }}
       # the tag names the commit this workflow ran from, the one its attestations name
       run: |
         test -s "$BUNDLE"
