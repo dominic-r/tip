@@ -1,17 +1,83 @@
-load("//bazel:defs.bzl", "tip_package")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files", "strip_prefix")
+load("//bazel:archive.bzl", "tip_archive", "tip_smoke")
 
 exports_files(["version"])
 
-tip_package(
+# leanprover/lean4's release for the platform, as upstream built it (bazel/upstream.bzl): every file (files), those
+# under bin/ (bin), the only ones upstream ships executable, and the rest (data).
+[
+    alias(
+        name = group,
+        actual = select({
+            "//bazel:" + plat: "@upstream_lean_%s//:%s" % (plat, group)
+            for plat in [
+                "linux_amd64",
+                "linux_arm64",
+                "darwin_amd64",
+                "darwin_arm64",
+            ]
+        }),
+        visibility = ["//visibility:public"],
+    )
+    for group in [
+        "bin",
+        "data",
+        "files",
+    ]
+]
+
+alias(
+    name = "lake",
+    actual = select({
+        "//bazel:linux_amd64": "@upstream_lean_linux_amd64//:bin/lake",
+        "//bazel:linux_arm64": "@upstream_lean_linux_arm64//:bin/lake",
+        "//bazel:darwin_amd64": "@upstream_lean_darwin_amd64//:bin/lake",
+        "//bazel:darwin_arm64": "@upstream_lean_darwin_arm64//:bin/lake",
+    }),
+    visibility = ["//visibility:public"],
+)
+
+pkg_files(
+    name = "bin_files",
+    srcs = [":bin"],
+    attributes = pkg_attributes(mode = "0755"),
+    strip_prefix = strip_prefix.from_root(),
+)
+
+pkg_files(
+    name = "data_files",
+    srcs = [":data"],
+    attributes = pkg_attributes(mode = "0644"),
+    strip_prefix = strip_prefix.from_root(),
+)
+
+# Upstream builds Lean, so the zig .comment and the macOS 13.0 minos of tip's own builds do not apply: its Mach-O
+# files say minos 11.0, and some vendored static libraries (libgmp.a, libuv.a) 14.0 or 15.0.
+tip_archive(
     name = "lean",
-    data = ["version"],
-    has_src = False,
-    platforms = [
-        "linux/amd64",
-        "linux/arm64",
-        "darwin/arm64",
-        "darwin/amd64",
+    srcs = [
+        ":bin_files",
+        ":data_files",
     ],
-    requires_network = True,
-    smoke_test = "smoke_test.sh",
+    check = {"glibc": "2.41"},
+)
+
+tip_smoke(
+    name = "smoke",
+    checks = [
+        {
+            "run": [
+                "bin/lean",
+                "--version",
+            ],
+            "contains": "Lean (version ",
+        },
+        {
+            "run": [
+                "bin/lake",
+                "--version",
+            ],
+            "contains": "Lake version ",
+        },
+    ],
 )

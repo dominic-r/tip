@@ -176,3 +176,57 @@ func TestResolveMpfr(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveLean(t *testing.T) {
+	sum := func(c string) string { return strings.Repeat(c, 64) }
+	release := `{"assets": [
+		{"name": "lean-4.36.0-linux.tar.zst", "digest": "sha256:` + sum("1") + `"},
+		{"name": "lean-4.36.0-linux.zip", "digest": "sha256:` + sum("9") + `"},
+		{"name": "lean-4.36.0-linux_aarch64.tar.zst", "digest": "sha256:` + sum("2") + `"},
+		{"name": "lean-4.36.0-darwin.tar.zst", "digest": "sha256:` + sum("3") + `"},
+		{"name": "lean-4.36.0-darwin_aarch64.tar.zst", "digest": "sha256:` + sum("4") + `"}
+	]}`
+	want := [][2]string{{"sha256s", `{"lean-4.36.0-darwin.tar.zst":"` + sum("3") +
+		`","lean-4.36.0-darwin_aarch64.tar.zst":"` + sum("4") +
+		`","lean-4.36.0-linux.tar.zst":"` + sum("1") +
+		`","lean-4.36.0-linux_aarch64.tar.zst":"` + sum("2") + `"}`}}
+
+	for _, tc := range []struct {
+		name, release, pins, wantErr string
+	}{
+		{"pinned", release, `{"lean-4.36.0-linux.tar.zst": "` + sum("1") + `"}`, ""},
+		{"not pinned", release, `{"lean-4.35.0-linux.tar.zst": "` + sum("8") + `"}`, ""},
+		{"replaced", release, `{"lean-4.36.0-linux.tar.zst": "` + sum("8") + `"}`, "pins " + sum("8")},
+		{"no asset", strings.Replace(release, "darwin_aarch64.tar.zst", "darwin_aarch64.tar.gz", 1), `{}`,
+			"no SHA-256 digest for lean-4.36.0-darwin_aarch64.tar.zst"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			lean := filepath.Join(dir, "targets", "lean")
+			if err := os.MkdirAll(lean, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for name, data := range map[string]string{"version": "v4.36.0\n", "sha256.json": tc.pins} {
+				if err := os.WriteFile(filepath.Join(lean, name), []byte(data), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Setenv("BUILD_WORKSPACE_DIRECTORY", dir)
+			fakeUpstreams(t, map[string][]byte{"/repos/leanprover/lean4/releases/tags/v4.36.0": []byte(tc.release)}, nil)
+
+			got, err := resolveLean()
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Errorf("resolveLean = %v, want an error containing %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("resolveLean = %q, want %q", got, want)
+			}
+		})
+	}
+}

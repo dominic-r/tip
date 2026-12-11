@@ -9,6 +9,10 @@ on:
         description: build even when this upstream commit is already released
         type: boolean
         default: false
+      publish:
+        description: release the build; false builds and smoke-tests only
+        type: boolean
+        default: true
 
 # write only in the release job, the one job that runs nothing from upstream
 permissions:
@@ -22,6 +26,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
       skip: ${{ steps.v.outputs.skip }}
+      sha256s: ${{ steps.d.outputs.sha256s }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,6 +42,11 @@ jobs:
           released: lean
           force: ${{ inputs.force }}
           stamp: echo lean-$TAG-d5.$DATE
+      # the SHA-256 of each release asset, from GitHub's record of the release, for Bazel to verify the download
+      - id: d
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bazel run //tools/tip -- resolve lean >> "$GITHUB_OUTPUT"
 
   build:
     needs: version
@@ -52,6 +62,7 @@ jobs:
           target: lean
           version: ${{ needs.version.outputs.version }}
           platforms: linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
+          repo-env: TIP_LEAN_SHA256S=${{ needs.version.outputs.sha256s }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: lean
@@ -63,7 +74,7 @@ jobs:
       id-token: write
       attestations: write
     needs: [version, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.publish) }}
     runs-on: ubuntu-26.04
     env:
       GHE_TOKEN: ${{ secrets.GHE_TOKEN }}

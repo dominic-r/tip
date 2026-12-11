@@ -14,6 +14,10 @@ Bazel's glob cannot read.
 
 The "sqlite" entry names the amalgamation zip by "url" and "sha256" instead; CI passes the release `tip resolve sqlite`
 found as --repo_env=TIP_SQLITE_URL=<url> --repo_env=TIP_SQLITE_SHA256=<sha256>.
+
+@upstream_lean_<platform> is leanprover/lean4's release asset for the tag in targets/lean/version, verified by the
+SHA-256 targets/lean/sha256.json pins for it. CI passes the SHA-256s `tip resolve lean` read from the release as
+--repo_env=TIP_LEAN_SHA256S=<JSON object, asset name to SHA-256>.
 """
 
 def _tip_env_impl(rctx):
@@ -143,6 +147,70 @@ _sqlite_amalgamation_repo = repository_rule(
     environ = ["TIP_SQLITE_URL", "TIP_SQLITE_SHA256"],
 )
 
+# Lean's release asset for each tip platform: lean-<version>-<suffix>.tar.zst.
+_LEAN_ASSETS = {
+    "linux_amd64": "linux",
+    "linux_arm64": "linux_aarch64",
+    "darwin_amd64": "darwin",
+    "darwin_arm64": "darwin_aarch64",
+}
+
+def _lean_release_impl(rctx):
+    sha256 = rctx.attr.sha256
+    resolved = rctx.getenv("TIP_LEAN_SHA256S", "")
+    if resolved:
+        sha256 = json.decode(resolved).get(rctx.attr.asset, "")
+        if not sha256:
+            fail("TIP_LEAN_SHA256S has no %s" % rctx.attr.asset)
+    if not sha256:
+        fail("targets/lean/sha256.json has no %s; add the SHA-256s `bazel run //tools/tip -- resolve lean` prints" %
+             rctx.attr.asset)
+    rctx.download_and_extract(
+        url = "https://github.com/leanprover/lean4/releases/download/%s/%s" % (rctx.attr.tag, rctx.attr.asset),
+        sha256 = sha256,
+        stripPrefix = rctx.attr.asset.removesuffix(".tar.zst"),
+    )
+    rctx.file("BUILD.bazel", """package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "files",
+    srcs = [
+        ":bin",
+        ":data",
+    ],
+)
+
+# Upstream's executables, the only files it ships with an executable bit.
+filegroup(
+    name = "bin",
+    srcs = glob(["bin/**"]),
+)
+
+filegroup(
+    name = "data",
+    srcs = glob(["**"], exclude = ["bin/**", "BUILD.bazel", "REPO.bazel"]),
+)
+
+exports_files(["bin/lake"])
+""")
+
+_lean_release_repo = repository_rule(
+    implementation = _lean_release_impl,
+    attrs = {
+        "tag": attr.string(mandatory = True),
+        "asset": attr.string(mandatory = True),
+        "sha256": attr.string(doc = "The SHA-256 from targets/lean/sha256.json; empty when the file lacks the asset."),
+    },
+    environ = ["TIP_LEAN_SHA256S"],
+)
+
+def _lean_repos(mctx):
+    tag = mctx.read(Label("//targets/lean:version")).strip()
+    pins = json.decode(mctx.read(Label("//targets/lean:sha256.json")))
+    for plat, suffix in _LEAN_ASSETS.items():
+        asset = "lean-%s-%s.tar.zst" % (tag.removeprefix("v"), suffix)
+        _lean_release_repo(name = "upstream_lean_" + plat, tag = tag, asset = asset, sha256 = pins.get(asset, ""))
+
 def _repo_name(target):
     return "upstream_" + target.replace("-", "_").replace(".", "_")
 
@@ -174,9 +242,10 @@ def _upstream_impl(mctx):
                 repo = info["repo"],
                 default_sha = info["sha"],
             )
+    _lean_repos(mctx)
     return mctx.extension_metadata(reproducible = True)
 
 upstream = module_extension(
     implementation = _upstream_impl,
-    doc = "Provides @tip_env, @upstream_<target> source archives and trees, and @upstream_sqlite.",
+    doc = "Provides @tip_env, @upstream_<target> source archives and trees, @upstream_sqlite and @upstream_lean_<platform>.",
 )

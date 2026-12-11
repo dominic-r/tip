@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -31,8 +32,10 @@ func runResolve(args []string) int {
 		out, err = resolveSqlite(time.Now().UTC())
 	case "mpfr":
 		out, err = resolveMpfr(time.Now().UTC())
+	case "lean":
+		out, err = resolveLean()
 	default:
-		fmt.Fprintf(os.Stderr, "tip resolve: unknown target %q; use sqlite or mpfr\n", args[0])
+		fmt.Fprintf(os.Stderr, "tip resolve: unknown target %q; use sqlite, mpfr or lean\n", args[0])
 		return 2
 	}
 	if err != nil {
@@ -136,6 +139,75 @@ func resolveMpfr(now time.Time) ([][2]string, error) {
 		{"tag", version},
 		{"skip", fmt.Sprint(released > 0)},
 	}, nil
+}
+
+// The platform suffixes of the Lean release assets tip packages, lean-<version>-<suffix>.tar.zst; _LEAN_ASSETS in
+// bazel/upstream.bzl maps them to tip's platforms.
+var leanAssetSuffixes = []string{"linux", "linux_aarch64", "darwin", "darwin_aarch64"}
+
+// resolveLean reads the SHA-256 of each Lean release asset for the tag in targets/lean/version from GitHub's release
+// record, and checks it against targets/lean/sha256.json: a different SHA-256 for the same asset name means upstream
+// replaced the asset, which fails; an asset the file lacks, such as after a version bump, only warns.
+func resolveLean() ([][2]string, error) {
+	dir := filepath.Join(os.Getenv("BUILD_WORKSPACE_DIRECTORY"), "targets", "lean")
+	version, err := os.ReadFile(filepath.Join(dir, "version"))
+	if err != nil {
+		return nil, fmt.Errorf("%w (run through bazel run, which sets BUILD_WORKSPACE_DIRECTORY)", err)
+	}
+	tag := strings.TrimSpace(string(version))
+	data, err := os.ReadFile(filepath.Join(dir, "sha256.json"))
+	if err != nil {
+		return nil, err
+	}
+	var pins map[string]string
+	if err := json.Unmarshal(data, &pins); err != nil {
+		return nil, fmt.Errorf("targets/lean/sha256.json: %w", err)
+	}
+
+	body, err := fetch(githubAPI+"/repos/leanprover/lean4/releases/tags/"+tag, os.Getenv("GH_TOKEN"))
+	if err != nil {
+		return nil, err
+	}
+	var release struct {
+		Assets []struct{ Name, Digest string }
+	}
+	if err := json.Unmarshal(body, &release); err != nil {
+		return nil, fmt.Errorf("leanprover/lean4 release %s: %w", tag, err)
+	}
+	digests := map[string]string{}
+	for _, a := range release.Assets {
+		digests[a.Name] = a.Digest
+	}
+
+	sums := map[string]string{}
+	var missing []string
+	for _, suffix := range leanAssetSuffixes {
+		name := fmt.Sprintf("lean-%s-%s.tar.zst", strings.TrimPrefix(tag, "v"), suffix)
+		sum, ok := strings.CutPrefix(digests[name], "sha256:")
+		if !ok || len(sum) != 64 {
+			return nil, fmt.Errorf("leanprover/lean4 release %s has no SHA-256 digest for %s", tag, name)
+		}
+		switch pin := pins[name]; pin {
+		case sum:
+		case "":
+			missing = append(missing, name)
+		default:
+			return nil, fmt.Errorf("leanprover/lean4 release %s records SHA-256 %s for %s, targets/lean/sha256.json pins %s: "+
+				"find out why upstream replaced the asset before changing the pin", tag, sum, name, pin)
+		}
+		sums[name] = sum
+	}
+	// json.Marshal writes map keys sorted, so the line is stable.
+	line, err := json.Marshal(sums)
+	if err != nil {
+		return nil, err
+	}
+	if len(missing) > 0 {
+		pretty, _ := json.MarshalIndent(sums, "", "  ")
+		fmt.Fprintf(os.Stderr, "tip resolve: targets/lean/sha256.json has no %s; for local builds, write it as:\n%s\n",
+			strings.Join(missing, ", "), pretty)
+	}
+	return [][2]string{{"sha256s", string(line)}}, nil
 }
 
 // nextVersion returns base.<n>, n one more than the tags already named base.<something>.

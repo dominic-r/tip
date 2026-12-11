@@ -6,7 +6,7 @@
 //	tip go-build --goroot DIR --src DIR --goos OS --goarch ARCH [--ldflags FLAGS] --out FILE PACKAGE
 //	tip go-make --bootstrap DIR --src DIR --version V [--goexperiment E] --goos OS --goarch ARCH --out DIR
 //	tip smoke ARCHIVE SPEC_FILE
-//	tip resolve sqlite|mpfr
+//	tip resolve sqlite|mpfr|lean
 package main
 
 import (
@@ -45,6 +45,6 @@ func usage() {
   tip go-build --goroot DIR --src DIR --goos OS --goarch ARCH [--ldflags FLAGS] --out FILE PACKAGE
   tip go-make --bootstrap DIR --src DIR --version V [--goexperiment E] --goos OS --goarch ARCH --out DIR
   tip smoke ARCHIVE SPEC_FILE
-  tip resolve sqlite|mpfr`)
+  tip resolve sqlite|mpfr|lean`)
 	os.Exit(2)
 }
