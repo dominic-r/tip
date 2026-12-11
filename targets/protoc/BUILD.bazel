@@ -1,16 +1,111 @@
-load("//bazel:defs.bzl", "tip_package")
+load("@rules_foreign_cc//foreign_cc:defs.bzl", "cmake")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files", "strip_prefix")
+load("//bazel:archive.bzl", "tip_archive", "tip_smoke")
 
-tip_package(
+# protoc alone, as upstream's own release builds it: abseil comes from FetchContent at configure time (hence
+# requires-network), and protobuf builds its libraries statically into protoc. The darwin outputs build with Xcode
+# (tip_archive's platforms below): abseil's time zone code includes <CoreFoundation/CFTimeZone.h> on Apple targets,
+# which zig does not ship.
+cmake(
+    name = "protoc_build",
+    cache_entries = {
+        # Abseil 20250814+ refuses compilers that default to C++ < 17.
+        "CMAKE_CXX_STANDARD": "17",
+        "BUILD_SHARED_LIBS": "OFF",
+        "protobuf_ABSL_PROVIDER": "module",
+        "protobuf_BUILD_CONFORMANCE": "OFF",
+        "protobuf_BUILD_EXAMPLES": "OFF",
+        "protobuf_BUILD_LIBUPB": "OFF",
+        "protobuf_BUILD_PROTOC_BINARIES": "ON",
+        "protobuf_BUILD_TESTS": "OFF",
+        "protobuf_FORCE_FETCH_DEPENDENCIES": "ON",
+        "protobuf_WITH_ZLIB": "OFF",
+    } | select({
+        # Strip protoc (Apple's ld ignores -s, so drop debug information and local symbols there instead), and name
+        # the architecture for CMake as before, since a macOS runner builds both.
+        "//bazel:darwin_amd64": {
+            "CMAKE_EXE_LINKER_FLAGS": "-Wl,-S,-x",
+            "CMAKE_OSX_ARCHITECTURES": "x86_64",
+        },
+        "//bazel:darwin_arm64": {
+            "CMAKE_EXE_LINKER_FLAGS": "-Wl,-S,-x",
+            "CMAKE_OSX_ARCHITECTURES": "arm64",
+        },
+        "//conditions:default": {"CMAKE_EXE_LINKER_FLAGS": "-s"},
+    }),
+    generate_args = ["-GNinja"],
+    # `cmake --install` would install the libraries the protoc target does not build, so copy protoc instead.
+    install = False,
+    lib_source = "@upstream_protoc//:srcs",
+    out_binaries = ["protoc"],
+    out_include_dir = "",
+    postfix_script = "mkdir -p $$INSTALLDIR/bin && cp protoc $$INSTALLDIR/bin/protoc",
+    tags = ["requires-network"],
+    # zig on the Linux platforms, Xcode on the darwin ones; the host platform has neither.
+    target_compatible_with = select({
+        "//platforms:xcode": [],
+        "//platforms:zig": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    targets = ["protoc"],
+)
+
+filegroup(
+    name = "protoc_bin",
+    srcs = [":protoc_build"],
+    output_group = "protoc",
+)
+
+pkg_files(
+    name = "bin",
+    srcs = [":protoc_bin"],
+    attributes = pkg_attributes(mode = "0755"),
+    prefix = "bin",
+)
+
+pkg_files(
+    name = "include",
+    srcs = ["@upstream_protoc//:protos"],
+    attributes = pkg_attributes(mode = "0644"),
+    prefix = "include",
+    strip_prefix = strip_prefix.from_root("src"),
+)
+
+pkg_files(
+    name = "root",
+    srcs = ["@upstream_protoc//:LICENSE"],
+    attributes = pkg_attributes(mode = "0644"),
+)
+
+tip_archive(
     name = "protoc",
-    pinned_cc = True,
-    platforms = [
-        "linux/amd64",
-        "linux/arm64",
-        "darwin/arm64",
-        "darwin/amd64",
+    srcs = [
+        ":bin",
+        ":include",
+        ":root",
     ],
-    requires_network = True,
-    smoke_test = "smoke_test.sh",
-    use_cmake = True,
-    use_ninja = True,
+    # comment applies to ELF files only, so the Xcode outputs pass it.
+    check = {
+        "comment": "clang version 20.1.2 (https://github.com/ziglang/zig-bootstrap 7ef74e656cf8ddbd6bf891a8475892aa1afa6891)",
+        "glibc": "2.41",
+        "minos": "13.0",
+    },
+    platforms = {
+        "darwin_amd64": "//platforms:darwin_amd64_xcode",
+        "darwin_arm64": "//platforms:darwin_arm64_xcode",
+    },
+)
+
+tip_smoke(
+    name = "smoke",
+    checks = [
+        {
+            "run": [
+                "bin/protoc",
+                "--version",
+            ],
+            "contains": "libprotoc",
+        },
+        {"file": "include/google/protobuf/timestamp.proto"},
+    ],
 )

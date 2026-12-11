@@ -102,7 +102,8 @@ func TestSmoke(t *testing.T) {
 			{"file": "lib/libx.a"},
 			{"run": ["bin/tool", "echo", " 1.0 "], "stdout": "1.0"},
 			{"run": ["bin/tool", "cat", "VERSION"], "stdout_file": "VERSION"},
-			{"run": ["bin/tool", "stderr", "tool v1.0 (built)"], "contains": "tool v1.0"}
+			{"run": ["bin/tool", "stderr", "tool v1.0 (built)"], "contains": "tool v1.0"},
+			{"run": ["bin/tool", "echo", "tool v1.0 (built)"], "contains": "tool v1.0"}
 		]`, nil},
 		{"missing file", `[{"file": "lib/liby.a"}]`, []string{"liby.a: no such file or directory"}},
 		{"other stdout", `[{"run": ["bin/tool", "echo", "2.0"], "stdout_file": "VERSION"}]`,

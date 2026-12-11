@@ -25,7 +25,8 @@
   },
   "protoc": {
     "repo": "protocolbuffers/protobuf",
-    "sha": "2c74169b34066ceb8ddb6b882fcb3fb32d737a55"
+    "sha": "2c74169b34066ceb8ddb6b882fcb3fb32d737a55",
+    "tree": true
   },
   "quickjs": {
     "repo": "quickjs-ng/quickjs",

@@ -116,11 +116,15 @@ func (c smokeCheck) run(tree string) error {
 	}
 	cmd := exec.Command(filepath.Join(tree, c.Run[0]), c.Run[1:]...)
 	cmd.Dir = tree
-	var stdout, both bytes.Buffer
-	cmd.Stdout = io.MultiWriter(&stdout, &both)
-	cmd.Stderr = &both
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%v; output:\n%s", err, both.String())
+	// One buffer each: exec copies stdout and stderr in separate goroutines, and a bytes.Buffer shared between them
+	// loses writes.
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	both := stdout.String() + stderr.String()
+	if err != nil {
+		return fmt.Errorf("%v; output:\n%s", err, both)
 	}
 	got := strings.TrimSpace(stdout.String())
 	switch {
@@ -136,8 +140,8 @@ func (c smokeCheck) run(tree string) error {
 		if want := strings.TrimSpace(string(data)); got != want {
 			return fmt.Errorf("stdout %q, want %q from %s", got, want, c.StdoutFile)
 		}
-	case !strings.Contains(both.String(), c.Contains):
-		return fmt.Errorf("output does not contain %q; output:\n%s", c.Contains, both.String())
+	case !strings.Contains(both, c.Contains):
+		return fmt.Errorf("output does not contain %q; output:\n%s", c.Contains, both)
 	}
 	return nil
 }
