@@ -33,10 +33,10 @@ index 757db831..f8f725df 100644
  };
  
 diff --git a/apps/desktop/src/updates/DesktopUpdates.ts b/apps/desktop/src/updates/DesktopUpdates.ts
-index 5482c2bb..c14dddb8 100644
+index d7202a50..19cc7866 100644
 --- a/apps/desktop/src/updates/DesktopUpdates.ts
 +++ b/apps/desktop/src/updates/DesktopUpdates.ts
-@@ -581,17 +581,19 @@ export const make = Effect.gen(function* () {
+@@ -588,17 +588,19 @@ export const make = Effect.gen(function* () {
      channel: DesktopUpdateChannel,
    ) {
      yield* Effect.annotateCurrentSpan({ channel });
@@ -102,7 +102,7 @@ index d6f2a14f..57483ebf 100644
        ratesLastFailedAtMs = yield* Clock.currentTimeMillis;
        if (rates.size > 0) ratesStatus = "cached";
 diff --git a/apps/web/src/components/desktopUpdate.logic.ts b/apps/web/src/components/desktopUpdate.logic.ts
-index 2b1a22fd..67711a1e 100644
+index ad7a5432..ffb0cd1c 100644
 --- a/apps/web/src/components/desktopUpdate.logic.ts
 +++ b/apps/web/src/components/desktopUpdate.logic.ts
 @@ -12,7 +12,7 @@ import { channelSwitchLabel } from "./sidebar/updateEverything.logic";
@@ -174,10 +174,10 @@ index 55d2bc76..48e627a5 100644
    }
    return undefined;
 diff --git a/scripts/build-desktop-artifact.ts b/scripts/build-desktop-artifact.ts
-index a8ddf5bf..20449de1 100644
+index be76b1fa..f95dc282 100644
 --- a/scripts/build-desktop-artifact.ts
 +++ b/scripts/build-desktop-artifact.ts
-@@ -2873,16 +2873,21 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
+@@ -2877,16 +2877,21 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
    // Missing publish config infers a GitHub feed from tokens; staging has no repository, so manifest generation would crash.
    buildConfig.publish = null;
    if (!isDesktopPreviewVersion(version)) {

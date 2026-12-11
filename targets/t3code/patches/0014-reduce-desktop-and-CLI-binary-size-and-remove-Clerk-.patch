@@ -143,7 +143,7 @@ index e84dea47..57a68f2a 100644
      configure: Effect.gen(function* () {
        const electronApp = yield* ElectronApp.ElectronApp;
 diff --git a/apps/desktop/src/preload.ts b/apps/desktop/src/preload.ts
-index b63db39b..034b1af3 100644
+index f1c8b844..62811e83 100644
 --- a/apps/desktop/src/preload.ts
 +++ b/apps/desktop/src/preload.ts
 @@ -8,7 +8,6 @@ import type {
@@ -154,7 +154,7 @@ index b63db39b..034b1af3 100644
  import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
  
  import * as IpcChannels from "./ipc/channels.ts";
-@@ -31,8 +30,6 @@ function isSnapShotEvent(value: unknown): value is DesktopSnapShotEvent {
+@@ -33,8 +32,6 @@ function isSnapShotEvent(value: unknown): value is DesktopSnapShotEvent {
    );
  }
  
@@ -232,14 +232,14 @@ index 51ba395f..36c11b26 100644
  
  /** Sets up GT's singletons. `<I18nProvider>` names the locale and GT loads its catalog. */
 diff --git a/apps/web/src/main.tsx b/apps/web/src/main.tsx
-index 4a39af78..05c2bdf8 100644
+index c447d6c9..05c2bdf8 100644
 --- a/apps/web/src/main.tsx
 +++ b/apps/web/src/main.tsx
 @@ -5,10 +5,9 @@ import "@fontsource-variable/inter";
  import "./index.css";
  
  import { trackKeyboardLayout } from "./keyboardLayout";
--import { hasCloudPublicConfig } from "./cloud/publicConfig";
+-import { hasCloudPublicConfig, resolveCloudPublicConfig } from "./cloud/publicConfig";
 -import { isElectron } from "./env";
  import { startAppServices } from "./appInit";
  import { AppRoot } from "./AppRoot";
@@ -251,17 +251,17 @@ index 4a39af78..05c2bdf8 100644
  
  const router = startAppServices();
  
--const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
+-const cloudConfig = resolveCloudPublicConfig();
+-const { clerkPublishableKey } = cloudConfig;
 -
  const app = <AppRoot router={router} />;
  
 -// Split by runtime to keep Clerk out of local startup and clerk-js out of browser builds.
--const managedAuthShellModule =
--  clerkPublishableKey && hasCloudPublicConfig()
--    ? isElectron
--      ? import("./components/clerk/ElectronManagedAuthShell")
--      : import("./components/clerk/BrowserManagedAuthShell")
--    : null;
+-const managedAuthShellModule = hasCloudPublicConfig(cloudConfig)
+-  ? isElectron
+-    ? import("./components/clerk/ElectronManagedAuthShell")
+-    : import("./components/clerk/BrowserManagedAuthShell")
+-  : null;
 -
  const initialRouteLoad = router.load();
  if (isElectron) {
@@ -294,7 +294,7 @@ index 4a39af78..05c2bdf8 100644
    })
    .catch((error: unknown) => {
 diff --git a/scripts/build-cli-archive.ts b/scripts/build-cli-archive.ts
-index d55d8799..d3d2001d 100644
+index d8341be3..4499f094 100644
 --- a/scripts/build-cli-archive.ts
 +++ b/scripts/build-cli-archive.ts
 @@ -220,6 +220,9 @@ const stageRuntimeExternals = Effect.fn("stageRuntimeExternals")(function* (inpu
@@ -323,7 +323,7 @@ index d55d8799..d3d2001d 100644
    }
  });
 diff --git a/scripts/build-desktop-artifact.ts b/scripts/build-desktop-artifact.ts
-index 20449de1..7a0c4249 100644
+index f95dc282..445adf4f 100644
 --- a/scripts/build-desktop-artifact.ts
 +++ b/scripts/build-desktop-artifact.ts
 @@ -40,7 +40,6 @@ import {
@@ -380,7 +380,7 @@ index 20449de1..7a0c4249 100644
    stageAppDir: string,
    platform: typeof BuildPlatform.Type,
    arch: typeof BuildArch.Type,
-@@ -2829,6 +2843,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
+@@ -2833,6 +2847,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
      appId: DESKTOP_APP_ID,
      productName: resolveDesktopProductName(version),
      artifactName: "T3-Code-${version}-${arch}.${ext}",
@@ -388,7 +388,7 @@ index 20449de1..7a0c4249 100644
      electronLanguages: [...DESKTOP_ELECTRON_LANGUAGES],
      // runAsNode stays on: the app starts its server, helpers and the `t3` shim by running this
      // binary as Node, and that mode still accepts inspector flags.
-@@ -2853,10 +2868,9 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
+@@ -2857,10 +2872,9 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
        ? { asar: { smartUnpack: false }, asarUnpack: [WINDOWS_NATIVE_ASAR_UNPACK_GLOB] }
        : {
            asarUnpack: [
@@ -400,7 +400,7 @@ index 20449de1..7a0c4249 100644
                : []),
            ],
          }),
-@@ -2864,7 +2878,6 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
+@@ -2868,7 +2882,6 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
        ...DESKTOP_EXTRA_RESOURCES,
        ...(platform === "linux" ? LINUX_CAPTURE_EXTRA_RESOURCES : []),
        ...(platform === "linux" ? LINUX_BROWSER_SECRET_EXTRA_RESOURCES : []),
@@ -408,7 +408,7 @@ index 20449de1..7a0c4249 100644
        ...(platform === "win" ? WINDOWS_SERVER_EXTRA_RESOURCES : []),
        ...(platform === "win" && wslRuntimeBundled ? WSL_RUNTIME_EXTRA_RESOURCES : []),
      ],
-@@ -4012,13 +4025,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4019,13 +4032,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
      arch: options.arch,
      verbose: options.verbose,
    });
@@ -422,7 +422,7 @@ index 20449de1..7a0c4249 100644
  
    yield* assertPlatformBuildResources(
      options.platform,
-@@ -4035,44 +4041,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4042,44 +4048,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
    const stageProdResourcesDir = path.join(stageAppDir, "apps/desktop/prod-resources");
    yield* fs.copy(stageResourcesDir, stageProdResourcesDir);
  
@@ -468,7 +468,7 @@ index 20449de1..7a0c4249 100644
  
    const stageDependencies =
      options.platform === "win"
-@@ -4097,8 +4066,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4104,8 +4073,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
      version: appVersion,
      buildVersion: appVersion,
      t3codeCommitHash: commitHash,
@@ -477,7 +477,7 @@ index 20449de1..7a0c4249 100644
      private: true,
      packageManager: rootPackageJson.packageManager,
      description:
-@@ -4114,12 +4081,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4121,12 +4088,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
        options.signed,
        options.mockUpdates,
        options.mockUpdateServerPort,
@@ -491,7 +491,7 @@ index 20449de1..7a0c4249 100644
        bundlesWslRuntime({ platform: options.platform, runtimeArchivePath: options.wslRuntime }),
        options.arch,
      ),
-@@ -4157,7 +4119,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4164,7 +4126,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
      }),
      { label: "vp install --prod", verbose: options.verbose },
    );
@@ -499,7 +499,7 @@ index 20449de1..7a0c4249 100644
    yield* stageKeyringNativeBinaries(stageAppDir, options.platform, options.arch);
  
    if (options.platform === "win" && windowsServerAsarPath) {
-@@ -4176,13 +4137,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
+@@ -4183,13 +4144,6 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
        verbose: options.verbose,
      });
    }
@@ -514,7 +514,7 @@ index 20449de1..7a0c4249 100644
      options.wslRuntime !== undefined &&
      bundlesWslRuntime({ platform: options.platform, runtimeArchivePath: options.wslRuntime })
 diff --git a/scripts/lib/cli-external-packages.ts b/scripts/lib/cli-external-packages.ts
-index a4801c19..2e3ca777 100644
+index 3a68afb5..30377061 100644
 --- a/scripts/lib/cli-external-packages.ts
 +++ b/scripts/lib/cli-external-packages.ts
 @@ -58,11 +58,32 @@ export function shouldBundleCliDependency(id: string): boolean {

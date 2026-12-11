@@ -5,10 +5,10 @@ Subject: [PATCH] disable unused subsystems while keeping scheduled tasks
 
 
 diff --git a/apps/server/src/mcp/McpHttpServer.ts b/apps/server/src/mcp/McpHttpServer.ts
-index a82fcd2d..7025ba52 100644
+index e1a10919..4d3c8b8b 100644
 --- a/apps/server/src/mcp/McpHttpServer.ts
 +++ b/apps/server/src/mcp/McpHttpServer.ts
-@@ -1572,7 +1572,7 @@ export const layerOrchestratorToolkit = toolkitRegistration(
+@@ -1573,7 +1573,7 @@ export const layerOrchestratorToolkit = toolkitRegistration(
  ).pipe(Layer.provide(OrchestratorMcpService.layer), Layer.provide(ThreadMetadataMcpService.layer));
  
  export const layerThreadToolkit = toolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
@@ -17,7 +17,7 @@ index a82fcd2d..7025ba52 100644
  
  export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHandlers.layer);
  
-@@ -1591,14 +1591,14 @@ const layerEnvironmentToolkit = toolkitRegistration(
+@@ -1592,14 +1592,14 @@ const layerEnvironmentToolkit = toolkitRegistration(
    EnvironmentHandlers.layer,
  ).pipe(Layer.provide(ThreadCommandExecutor.layer));
  
@@ -34,7 +34,7 @@ index a82fcd2d..7025ba52 100644
    Layer.provide(
      Layer.unwrap(
        Effect.map(McpServer.McpServer, (server) =>
-@@ -1664,22 +1664,18 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
+@@ -1665,22 +1665,18 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
      registrations,
    }).pipe(Layer.provide(layerMcpAuthMiddleware));
  
@@ -59,10 +59,10 @@ index a82fcd2d..7025ba52 100644
    layerMessageToolkit,
  );
 diff --git a/apps/server/src/mcp/toolkits/pullRequests/tools.ts b/apps/server/src/mcp/toolkits/pullRequests/tools.ts
-index dae2b131..ddb5f6e1 100644
+index 2fb9b2b7..54918782 100644
 --- a/apps/server/src/mcp/toolkits/pullRequests/tools.ts
 +++ b/apps/server/src/mcp/toolkits/pullRequests/tools.ts
-@@ -495,7 +495,8 @@ const WritePullRequestGuidesTool = Tool.make("write_pull_request_guides", {
+@@ -503,7 +503,8 @@ const WritePullRequestGuidesTool = Tool.make("write_pull_request_guides", {
    .annotate(Tool.Readonly, false)
    .annotate(Tool.Destructive, false)
    .annotate(Tool.Idempotent, false)
@@ -72,7 +72,7 @@ index dae2b131..ddb5f6e1 100644
  
  const ReadPullRequestGuideTool = Tool.make("read_pull_request_guide", {
    description:
-@@ -512,7 +513,8 @@ const ReadPullRequestGuideTool = Tool.make("read_pull_request_guide", {
+@@ -520,7 +521,8 @@ const ReadPullRequestGuideTool = Tool.make("read_pull_request_guide", {
    .annotate(Tool.Readonly, true)
    .annotate(Tool.Destructive, false)
    .annotate(Tool.Idempotent, true)

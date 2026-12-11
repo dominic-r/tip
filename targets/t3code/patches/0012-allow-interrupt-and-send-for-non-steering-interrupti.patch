@@ -55,10 +55,10 @@ index 1319083c..4945a09b 100644
  
  /** A run that still owns the thread's provider turn. */
 diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
-index c90d519c..fa5316bd 100644
+index bcb4504e..29b32938 100644
 --- a/apps/server/src/orchestration-v2/Orchestrator.ts
 +++ b/apps/server/src/orchestration-v2/Orchestrator.ts
-@@ -13118,6 +13118,44 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+@@ -13405,6 +13405,44 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
          now,
        });
      }
@@ -104,10 +104,10 @@ index c90d519c..fa5316bd 100644
        (target?.status === "preparing" ||
          target?.status === "starting" ||
 diff --git a/packages/client-runtime/src/state/threadWorkflows.ts b/packages/client-runtime/src/state/threadWorkflows.ts
-index 711952c0..d13bb260 100644
+index 7b8663bc..da04c367 100644
 --- a/packages/client-runtime/src/state/threadWorkflows.ts
 +++ b/packages/client-runtime/src/state/threadWorkflows.ts
-@@ -109,7 +109,8 @@ export function threadSteersDuringCompaction(projection: Projection | null | und
+@@ -111,7 +111,8 @@ export function threadSteersDuringCompaction(projection: Projection | null | und
  function supportsSteering(turns: OrchestrationV2ProviderCapabilities["turns"]): boolean {
    return (
      turns.supportsActiveSteering ||

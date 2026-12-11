@@ -5,10 +5,10 @@ Subject: [PATCH] integrate dk and d5 tools
 
 
 diff --git a/apps/server/src/git/GitManager.ts b/apps/server/src/git/GitManager.ts
-index f1083708..d533d0f2 100644
+index 0d83ff83..b068d986 100644
 --- a/apps/server/src/git/GitManager.ts
 +++ b/apps/server/src/git/GitManager.ts
-@@ -94,6 +94,7 @@ import { createdPullRequestKey } from "./linkCreatedPullRequest.ts";
+@@ -95,6 +95,7 @@ import { createdPullRequestKey } from "./linkCreatedPullRequest.ts";
  import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
  import { extractBranchNameFromRemoteRef } from "./remoteRefs.ts";
  import { detachStackFrame } from "./detachStackFrame.ts";
@@ -16,7 +16,7 @@ index f1083708..d533d0f2 100644
  import * as ServerSettings from "../serverSettings.ts";
  import { GitManagerServiceError } from "@t3tools/contracts";
  import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
-@@ -1128,6 +1129,9 @@ export const make = Effect.gen(function* () {
+@@ -1138,6 +1139,9 @@ export const make = Effect.gen(function* () {
      if (input.newRefName && input.baseRefName) {
        yield* shareBranchBase(input.cwd, input.newRefName);
      }

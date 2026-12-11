@@ -173,10 +173,10 @@ index 465ced3e..74b00b19 100644
        Effect.flatMap(httpClient.execute),
        Effect.flatMap(HttpClientResponse.filterStatusOk),
 diff --git a/apps/web/src/observability/clientTracing.ts b/apps/web/src/observability/clientTracing.ts
-index 6bb2eea2..e1734b92 100644
+index 4e1ad2c1..abda5959 100644
 --- a/apps/web/src/observability/clientTracing.ts
 +++ b/apps/web/src/observability/clientTracing.ts
-@@ -13,6 +13,7 @@ import * as ClientTracer from "./clientTracer";
+@@ -16,6 +16,7 @@ import * as ClientTracer from "./clientTracer";
  import * as PrimaryEnvironmentHttpLayer from "../environments/primary/httpLayer";
  import { isElectron } from "../env";
  import { APP_VERSION } from "~/branding";
@@ -184,7 +184,7 @@ index 6bb2eea2..e1734b92 100644
  
  const DEFAULT_EXPORT_INTERVAL_MS = 1_000;
  interface NavigatorUserAgentData {
-@@ -76,6 +77,11 @@ let pendingConfiguration = Promise.resolve();
+@@ -79,6 +80,11 @@ let pendingConfiguration = Promise.resolve();
  const CLIENT_TRACING_DISABLED: boolean = true;
  
  export function configureClientTracing(): Promise<void> {

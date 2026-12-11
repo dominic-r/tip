@@ -5,10 +5,10 @@ Subject: [PATCH] disable t3 connect
 
 
 diff --git a/apps/desktop/src/electron/ElectronProtocol.ts b/apps/desktop/src/electron/ElectronProtocol.ts
-index 33acd33e..6f671e3d 100644
+index b7e77c1a..3a66975c 100644
 --- a/apps/desktop/src/electron/ElectronProtocol.ts
 +++ b/apps/desktop/src/electron/ElectronProtocol.ts
-@@ -67,16 +67,7 @@ export class ElectronProtocol extends Context.Service<
+@@ -71,16 +71,7 @@ export class ElectronProtocol extends Context.Service<
  >()("@t3tools/desktop/electron/ElectronProtocol") {}
  
  function makeDesktopContentSecurityPolicy(input: DesktopProtocolRegistrationInput): string {
@@ -27,7 +27,7 @@ index 33acd33e..6f671e3d 100644
    // User-configured environment origins are unknown here, so allow supported network schemes.
    // GLTFLoader fetches embedded textures through blob URLs.
 diff --git a/apps/server/src/cloud/ConnectReachability.ts b/apps/server/src/cloud/ConnectReachability.ts
-index f315aeee..42d94f6e 100644
+index c12e947f..94a6a3b9 100644
 --- a/apps/server/src/cloud/ConnectReachability.ts
 +++ b/apps/server/src/cloud/ConnectReachability.ts
 @@ -35,9 +35,11 @@ const TUNNEL_EDGE_PORT = 7844;
@@ -43,7 +43,7 @@ index f315aeee..42d94f6e 100644
  const PUBLIC_DNS_TIMEOUT = Duration.seconds(5);
  // cloudflared registers several connections within a few seconds; they are one change.
  const READINESS_CHANGE_DEBOUNCE = Duration.seconds(3);
-@@ -308,6 +310,7 @@ const make = Effect.gen(function* () {
+@@ -321,6 +323,7 @@ const make = Effect.gen(function* () {
    // DNS JSON status 0 is NOERROR (the name exists, even with no A record) and 3 is NXDOMAIN.
    const existsInPublicDns = Effect.fn("ConnectReachability.existsInPublicDns")(
      function* (hostname: string) {
@@ -51,7 +51,7 @@ index f315aeee..42d94f6e 100644
        const response = yield* httpClient.get(PUBLIC_DNS_OVER_HTTPS, {
          urlParams: { name: hostname, type: "A" },
          headers: { accept: "application/dns-json" },
-@@ -366,6 +369,15 @@ const make = Effect.gen(function* () {
+@@ -379,6 +382,15 @@ const make = Effect.gen(function* () {
    );
  
    const gatherFacts = Effect.gen(function* () {
@@ -96,11 +96,11 @@ index cbae4cb1..70dfc444 100644
 -);
 +export const hasCloudPublicConfig = false;
 diff --git a/apps/web/src/cloud/publicConfig.ts b/apps/web/src/cloud/publicConfig.ts
-index a698764e..974ab674 100644
+index b71e1fa4..1d9086b6 100644
 --- a/apps/web/src/cloud/publicConfig.ts
 +++ b/apps/web/src/cloud/publicConfig.ts
-@@ -42,7 +42,21 @@ function normalizeSecureUrl(value: string): string | null {
-   }
+@@ -55,7 +55,21 @@ function resolveConnectConfig() {
+   return { clerkPublishableKey, clerkJwtTemplate, relayUrl };
  }
  
 +const CLOUD_CONNECT_DISABLED: boolean = true;
@@ -118,19 +118,19 @@ index a698764e..974ab674 100644
 +      },
 +    };
 +  }
+   const { clerkPublishableKey, clerkJwtTemplate, relayUrl } = resolveConnectConfig();
    return {
-     clerkPublishableKey: trimNonEmpty(
-       import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined,
-@@ -98,6 +112,9 @@ export function resolveRelayTracingConfig() {
+     clerkPublishableKey,
+@@ -108,6 +122,9 @@ export function resolveRelayTracingConfig() {
  }
  
- export function hasCloudPublicConfig(): boolean {
+ export function hasCloudPublicConfig(config = resolveCloudPublicConfig()): boolean {
 +  if (CLOUD_CONNECT_DISABLED) {
 +    return false;
 +  }
-   const config = resolveCloudPublicConfig();
    if (!config.clerkPublishableKey || !config.clerkJwtTemplate || !config.relayUrl) {
      return false;
+   }
 -- 
 2.56.1
 

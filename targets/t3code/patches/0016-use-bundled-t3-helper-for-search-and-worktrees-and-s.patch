@@ -558,7 +558,7 @@ index 6dcfda8e..c96a4b3b 100644
  export class WorkspaceEntriesWindowsPathUnsupportedError extends Schema.TaggedError<WorkspaceEntriesWindowsPathUnsupportedError>()(
    "WorkspaceEntriesWindowsPathUnsupportedError",
 diff --git a/scripts/build-cli-archive.ts b/scripts/build-cli-archive.ts
-index d3d2001d..10b33e66 100644
+index 4499f094..0819c144 100644
 --- a/scripts/build-cli-archive.ts
 +++ b/scripts/build-cli-archive.ts
 @@ -24,7 +24,6 @@ import serverPackageJson from "../apps/server/package.json" with { type: "json"
@@ -600,7 +600,7 @@ index d3d2001d..10b33e66 100644
    for (const entry of stripped) {
      yield* fs.remove(path.join(target, entry), { force: true });
 diff --git a/scripts/build-desktop-artifact.ts b/scripts/build-desktop-artifact.ts
-index 7a0c4249..a1a3d183 100644
+index 445adf4f..c32886ca 100644
 --- a/scripts/build-desktop-artifact.ts
 +++ b/scripts/build-desktop-artifact.ts
 @@ -1011,6 +1011,12 @@ export const DESKTOP_FILE_EXCLUSIONS = [
@@ -624,7 +624,7 @@ index 7a0c4249..a1a3d183 100644
    };
  }
  
-@@ -3198,7 +3203,6 @@ export const stageWindowsServerSidecar = Effect.fn("stageWindowsServerSidecar")(
+@@ -3202,7 +3207,6 @@ export const stageWindowsServerSidecar = Effect.fn("stageWindowsServerSidecar")(
  
    const sidecarDependencies = {
      ...input.runtimeExternalDependencies,
@@ -633,7 +633,7 @@ index 7a0c4249..a1a3d183 100644
    const sidecarPatchedDependencies = createStagePatchedDependencies(
      input.patchedDependencies,
 diff --git a/scripts/lib/cli-external-packages.ts b/scripts/lib/cli-external-packages.ts
-index 2e3ca777..7891abe1 100644
+index 30377061..09b865e0 100644
 --- a/scripts/lib/cli-external-packages.ts
 +++ b/scripts/lib/cli-external-packages.ts
 @@ -60,6 +60,9 @@ export function shouldBundleCliDependency(id: string): boolean {

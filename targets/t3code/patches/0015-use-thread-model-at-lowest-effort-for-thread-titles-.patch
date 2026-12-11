@@ -113,7 +113,7 @@ index 364a97f3..6f13219d 100644
                  yield* runtime.setConfigOption(thinking.id, selected).pipe(
                    Effect.catchTags({
 diff --git a/apps/server/src/textGeneration/TextGeneration.ts b/apps/server/src/textGeneration/TextGeneration.ts
-index 0436c552..bf201334 100644
+index aab06495..df8426e8 100644
 --- a/apps/server/src/textGeneration/TextGeneration.ts
 +++ b/apps/server/src/textGeneration/TextGeneration.ts
 @@ -1,7 +1,15 @@
@@ -133,9 +133,9 @@ index 0436c552..bf201334 100644
  import {
    isProviderAvailable,
    isProviderTextGenerationCapable,
-@@ -70,6 +78,130 @@ const resolveInstance = (
- // Review guides investigate the checkout read-only; the other drivers reject that request.
- const INVESTIGATING_DRIVERS = new Set(["codex", "claudeAgent"]);
+@@ -67,6 +75,130 @@ const resolveInstance = (
+     ),
+   );
  
 +const LOWEST_EFFORT_ORDER = [
 +  "none",
@@ -264,10 +264,10 @@ index 0436c552..bf201334 100644
  /** @public */
  export const make = Effect.gen(function* () {
    const registry = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
-@@ -92,9 +224,13 @@ export const make = Effect.gen(function* () {
-     const textGeneratorCannotRun =
-       textGenerator !== undefined && operation === "generateReviewGuide";
-     if (textGenerator !== undefined && !textGeneratorCannotRun) {
+@@ -86,9 +218,13 @@ export const make = Effect.gen(function* () {
+     const textGenerator = yield* textGenerators.runner(selection.instanceId);
+     const rejectedId = selection.instanceId;
+     if (textGenerator !== undefined && operation !== "generateReviewGuide") {
 +      const effectiveSelection =
 +        operation === "generateThreadTitle"
 +          ? toLowestEffortModelSelection(selection, undefined)
@@ -278,7 +278,7 @@ index 0436c552..bf201334 100644
 +        effectiveSelection,
        );
      }
-     const snapshots = yield* registry.listInstances.pipe(
+     const instances = yield* registry.listInstances;
 @@ -166,6 +302,12 @@ export const make = Effect.gen(function* () {
            "No text generation provider is available. Enable a provider that can generate text in Settings → Providers.",
        });
@@ -293,7 +293,7 @@ index 0436c552..bf201334 100644
        selection.instanceId,
        resolveInstance(registry, operation, selection.instanceId).pipe(
 diff --git a/packages/provider-acp-registry/src/server/textGeneration.ts b/packages/provider-acp-registry/src/server/textGeneration.ts
-index ef4d67a1..856f4c8e 100644
+index 3d5513d6..19f73f4b 100644
 --- a/packages/provider-acp-registry/src/server/textGeneration.ts
 +++ b/packages/provider-acp-registry/src/server/textGeneration.ts
 @@ -62,7 +62,8 @@ export const makeAcpRegistryTextGeneration = Effect.fn("AcpRegistryTextGeneratio
@@ -347,14 +347,14 @@ index ef4d67a1..856f4c8e 100644
 +          yield* runtime.setConfigOption(effortConfigOption.id, target).pipe(Effect.ignore);
 +        }
 +      }
-       yield* runtime.prompt({ prompt: [{ type: "text", text: request.prompt }] });
-       const text = [...(yield* Ref.get(messages)).values()].join("").trim();
-       if (text.length === 0) {
+       // Agent startup can take as long as the answer on a loaded machine; only the answer is timed.
+       yield* runtime
+         .prompt({ prompt: [{ type: "text", text: request.prompt }] })
 diff --git a/packages/provider-core/src/server/textGenerationOperations.ts b/packages/provider-core/src/server/textGenerationOperations.ts
-index 5e7bd0ca..7f06749f 100644
+index 9b2e48d6..86c7acfd 100644
 --- a/packages/provider-core/src/server/textGenerationOperations.ts
 +++ b/packages/provider-core/src/server/textGenerationOperations.ts
-@@ -174,7 +174,6 @@ export function fromRunner(name: string, run: Runner): ProviderTextGeneration {
+@@ -206,7 +206,6 @@ export function fromRunner(
      });
      return {
        title: yield* generatedThreadTitle(generated.title),
@@ -363,7 +363,7 @@ index 5e7bd0ca..7f06749f 100644
    });
  
 diff --git a/packages/provider-core/src/server/textGenerationPrompts.ts b/packages/provider-core/src/server/textGenerationPrompts.ts
-index 65d3664a..d71b4764 100644
+index 4167348c..5f90bbb2 100644
 --- a/packages/provider-core/src/server/textGenerationPrompts.ts
 +++ b/packages/provider-core/src/server/textGenerationPrompts.ts
 @@ -421,8 +421,7 @@ function initialThreadTitlePrompt(

@@ -5,7 +5,7 @@ Subject: [PATCH] integrate cliproxy and d5 defaults
 
 
 diff --git a/apps/server/src/serverSettings.ts b/apps/server/src/serverSettings.ts
-index 64e25538..c7a8e085 100644
+index c260c6a9..448d6a28 100644
 --- a/apps/server/src/serverSettings.ts
 +++ b/apps/server/src/serverSettings.ts
 @@ -20,6 +20,8 @@ import {
@@ -89,7 +89,7 @@ index 64e25538..c7a8e085 100644
  // Conflicting flags resolve to false to preserve user disables.
  const normalizeProviderInstances = (settings: ServerSettings): ServerSettings => {
    let changed = false;
-@@ -1137,11 +1204,13 @@ const make = Effect.gen(function* () {
+@@ -1153,11 +1220,13 @@ const make = Effect.gen(function* () {
              ),
            );
  
@@ -109,10 +109,10 @@ index 64e25538..c7a8e085 100644
      );
      const folded = settingsFileTrusted
 diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
-index 16d626a8..9eb89480 100644
+index 7de2714c..7be0828b 100644
 --- a/packages/contracts/src/settings.ts
 +++ b/packages/contracts/src/settings.ts
-@@ -1467,7 +1467,7 @@ export const ServerSettings = Schema.Struct({
+@@ -1475,7 +1475,7 @@ export const ServerSettings = Schema.Struct({
    agentFeedback: Schema.Struct({
      mode: AgentFeedbackMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("off" as const))),
    }).pipe(Schema.withDecodingDefault(Effect.succeed({ mode: "off" as const }))),

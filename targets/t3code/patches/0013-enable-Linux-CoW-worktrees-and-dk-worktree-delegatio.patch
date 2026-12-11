@@ -5,10 +5,10 @@ Subject: [PATCH] enable Linux CoW worktrees and dk worktree delegation
 
 
 diff --git a/apps/server/src/environment/ServerEnvironment.ts b/apps/server/src/environment/ServerEnvironment.ts
-index 53794ec6..d9d17585 100644
+index 863d696c..7f42dc9d 100644
 --- a/apps/server/src/environment/ServerEnvironment.ts
 +++ b/apps/server/src/environment/ServerEnvironment.ts
-@@ -253,7 +253,9 @@ export const make = Effect.gen(function* () {
+@@ -255,7 +255,9 @@ export const make = Effect.gen(function* () {
        projectWorktreeCleanup: true,
        settledWorktreeCleanup: true,
        worktreesDirectory: true,
@@ -82,7 +82,7 @@ index 9938cc6a..5546d8c7 100644
        Effect.try({
          try: () => {
 diff --git a/apps/server/src/vcs/GitVcsDriverCore.ts b/apps/server/src/vcs/GitVcsDriverCore.ts
-index c6e120e9..ccce08d3 100644
+index f58cd755..f8b435e6 100644
 --- a/apps/server/src/vcs/GitVcsDriverCore.ts
 +++ b/apps/server/src/vcs/GitVcsDriverCore.ts
 @@ -62,6 +62,7 @@ import {
@@ -93,7 +93,7 @@ index c6e120e9..ccce08d3 100644
  import { makeWorktreeCheckoutCache } from "./worktreeCheckoutCache.ts";
  import { removeLinkedWorktree, WORKTREE_REMOVE_TIMEOUT_MS } from "./worktreeRemoval.ts";
  import { resolveWorktreesDirectory } from "../worktreesDirectory.ts";
-@@ -8759,6 +8760,63 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function*
+@@ -8930,6 +8931,63 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function*
        },
        { concurrency: "unbounded" },
      );
@@ -157,7 +157,7 @@ index c6e120e9..ccce08d3 100644
      // Later steps run git inside the worktree, so resolve a relative path the way worktree add does.
      const worktreePath = path.resolve(input.cwd, rawWorktreePath);
      const lockReason =
-@@ -9476,6 +9534,16 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function*
+@@ -9647,6 +9705,16 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function*
      // in removeLinkedWorktree, and the leftover cleanup below on one directory.
      const target = path.resolve(input.cwd, input.path);
      yield* FiberMap.remove(indexRefreshes, target);
@@ -351,10 +351,10 @@ index e8464eb0..b6b16991 100644
        if (isFilesystemRoot(root, path)) return false;
        const relative = path.relative(root, candidate);
 diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
-index 6cb1a781..1ed08bc1 100644
+index bf84ae94..e3be71b8 100644
 --- a/packages/contracts/src/settings.ts
 +++ b/packages/contracts/src/settings.ts
-@@ -1455,8 +1455,8 @@ export const ServerSettings = Schema.Struct({
+@@ -1463,8 +1463,8 @@ export const ServerSettings = Schema.Struct({
    ),
  
    worktreesDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
