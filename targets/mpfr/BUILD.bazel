@@ -5,6 +5,7 @@ exports_files(["version.sh"])
 tip_package(
     name = "mpfr",
     has_src = False,
+    pinned_cc = "macos",
     platforms = [
         "linux/amd64",
         "linux/arm64",

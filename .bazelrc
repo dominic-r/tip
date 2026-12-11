@@ -9,7 +9,7 @@ build --disk_cache=
 
 # Keep host PATH available for standard POSIX/system tools (bash, cc, python3, node)
 # while build rules always prepend Bazel's hash-pinned toolchains (tip_go, wasi-sdk,
-# cmake, ninja) ahead of PATH.
+# cmake, ninja, and zig for tip_package(pinned_cc = "all")) ahead of PATH.
 build --action_env=PATH
 build --action_env=TIP_GO_ROOT
 build --action_env=GOROOT_BOOTSTRAP

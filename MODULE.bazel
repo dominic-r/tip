@@ -17,6 +17,7 @@ use_repo(
     "cmake",
     "leptonica_src",
     "ninja",
+    "tip_cc",
     "tip_go",
     "wasi_sdk",
 )
