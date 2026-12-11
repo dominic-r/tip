@@ -19,7 +19,8 @@
   },
   "go": {
     "repo": "golang/go",
-    "sha": "6b5c4f5c455ced01bb9f1c8ac4037f1c6c39b837"
+    "sha": "6b5c4f5c455ced01bb9f1c8ac4037f1c6c39b837",
+    "tree": true
   },
   "headscale": {
     "repo": "juanfont/headscale",

@@ -42,13 +42,17 @@ func runCheck(args []string) int {
 	fl.StringVar(&r.minos, "minos", "", "the macOS minimum every Mach-O file must have (empty: skip)")
 	stamp := fl.String("stamp", "", "a file to create when every check passes, for Bazel validation actions")
 	fl.Parse(args)
-	if fl.NArg() != 1 {
+	if fl.NArg() == 0 {
 		usage()
 	}
-	problems, err := check(fl.Arg(0), r)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "tip check:", err)
-		return 1
+	var problems []string
+	for _, dir := range fl.Args() {
+		p, err := check(dir, r)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "tip check:", err)
+			return 1
+		}
+		problems = append(problems, p...)
 	}
 	for _, p := range problems {
 		fmt.Fprintln(os.Stderr, "tip check: "+p)

@@ -1,4 +1,7 @@
-"""tip_go_binary: `go build` of a package in an upstream Go module, with the pinned @tip_go, for the target platform."""
+"""Go builds with the pinned @tip_go, for the target platform.
+
+tip_go_binary builds a package of an upstream Go module; tip_go_toolchain builds Go itself.
+"""
 
 _GOOS = {"linux": "@platforms//os:linux", "darwin": "@platforms//os:macos"}
 _GOARCH = {"amd64": "@platforms//cpu:x86_64", "arm64": "@platforms//cpu:aarch64"}
@@ -77,3 +80,49 @@ def tip_go_binary(name, **kwargs):
       **kwargs: srcs, go_mod, package, out, x_defs.
     """
     _tip_go_binary(name = name, tags = ["manual"], **kwargs)
+
+def _tip_go_toolchain_impl(ctx):
+    goos, goarch = _go_platform(ctx)
+    out = ctx.actions.declare_directory(ctx.label.name + "/go")
+    ctx.actions.run(
+        executable = ctx.executable._tip,
+        inputs = depset([ctx.file.root_file, ctx.file._go_version], transitive = [
+            depset(ctx.files.srcs),
+            depset(ctx.files._go_sdk),
+        ]),
+        outputs = [out],
+        arguments = [
+            "go-make",
+            "--bootstrap=" + ctx.file._go_version.dirname,
+            "--src=" + ctx.file.root_file.dirname,
+            "--version=" + ctx.attr.version,
+            "--goexperiment=" + ctx.attr.goexperiment,
+            "--goos=" + goos,
+            "--goarch=" + goarch,
+            "--out=" + out.path,
+        ],
+        mnemonic = "GoMake",
+        progress_message = "Building Go %s for %s/%s" % (ctx.attr.version, goos, goarch),
+    )
+    return [DefaultInfo(files = depset([out]))]
+
+_tip_go_toolchain = rule(
+    implementation = _tip_go_toolchain_impl,
+    attrs = {
+        "srcs": attr.label(mandatory = True, doc = "Every file of the Go source tree."),
+        "root_file": attr.label(mandatory = True, allow_single_file = True, doc = "A file at the tree's root."),
+        "version": attr.string(mandatory = True, doc = "The VERSION file's contents; go-dev for a local build."),
+        "goexperiment": attr.string(doc = "The GOEXPERIMENT the toolchain enables by default."),
+    } | _PLATFORM_ATTRS | _SDK_ATTRS,
+)
+
+def tip_go_toolchain(name, **kwargs):
+    """The Go toolchain built from source for the target platform, as directory `<name>/go`, with cgo off by default.
+
+    It bootstraps from @tip_go. Built only through tip_archive, which sets the platform.
+
+    Args:
+      name: the target's name.
+      **kwargs: srcs, root_file, version, goexperiment.
+    """
+    _tip_go_toolchain(name = name, tags = ["manual"], **kwargs)

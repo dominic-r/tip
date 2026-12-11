@@ -1,14 +1,70 @@
-load("//bazel:defs.bzl", "tip_package")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
+load("//bazel:archive.bzl", "tip_archive", "tip_smoke", "tip_version")
+load("//bazel:go.bzl", "tip_go_toolchain")
 
-tip_package(
+_GOEXPERIMENT = "runtimesecret,runtimefreegc,mapsplitgroup,newinliner"
+
+tip_go_toolchain(
+    name = "toolchain",
+    srcs = "@upstream_go//:srcs",
+    goexperiment = _GOEXPERIMENT,
+    root_file = "@upstream_go//:LICENSE",
+    version = tip_version("go"),
+)
+
+# The toolchain's go/ directory. Bazel makes every file of a directory output executable, so no file's own mode
+# survives: all are 0755, as the bin/ and pkg/tool/ executables and the source tree's scripts need.
+pkg_files(
+    name = "tree",
+    srcs = [":toolchain"],
+    attributes = pkg_attributes(mode = "0755"),
+)
+
+tip_archive(
     name = "go",
-    package_dir = "go",
-    platforms = [
-        "linux/amd64",
-        "linux/arm64",
-        "darwin/arm64",
-        "darwin/amd64",
+    srcs = [":tree"],
+    # The toolchain's own executables: the source tree's testdata and race detector objects hold ELF, Mach-O and ar
+    # files built elsewhere, some deliberately malformed.
+    check = {
+        "glibc": "2.41",
+        "minos": "13.0",
+    },
+    check_dirs = [
+        "go/bin",
+        "go/pkg/tool",
     ],
-    smoke_test = "smoke_test.sh",
-    use_go = True,
+    package_dir = "",
+)
+
+tip_smoke(
+    name = "smoke",
+    checks = [
+        {"file": "VERSION"},
+        {
+            "run": [
+                "bin/go",
+                "env",
+                "GOEXPERIMENT",
+            ],
+            "stdout": _GOEXPERIMENT,
+        },
+        {
+            # Decision 4 of the hermetic-builds plan: cgo is off unless a user turns it on.
+            "run": [
+                "bin/go",
+                "env",
+                "CGO_ENABLED",
+            ],
+            "stdout": "0",
+        },
+        {
+            "run": [
+                "bin/go",
+                "run",
+                "test/helloworld.go",
+            ],
+            # It prints with print(), to stderr.
+            "contains": "hello, world",
+        },
+    ],
 )

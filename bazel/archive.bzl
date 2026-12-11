@@ -55,8 +55,7 @@ def _tip_archive_impl(ctx):
             "--glibc=" + ctx.attr.glibc,
             "--minos=" + ctx.attr.minos,
             "--stamp=" + checked.path,
-            checked.dirname + "/" + stage,
-        ],
+        ] + ["%s/%s/%s" % (checked.dirname, stage, d) for d in ctx.attr.check_dirs],
         mnemonic = "TipCheck",
         progress_message = "Checking %{label}",
     )
@@ -77,6 +76,7 @@ _tip_archive = rule(
         "comment": attr.string(),
         "glibc": attr.string(),
         "minos": attr.string(),
+        "check_dirs": attr.string_list(default = ["."]),
         "_tip": attr.label(default = "//tools/tip", executable = True, cfg = "exec"),
     },
 )
@@ -85,7 +85,7 @@ def tip_version(name):
     """Returns the version being built: TIP_VERSION in CI, `<name>-dev` locally."""
     return TIP_VERSION if TIP_VERSION != "dev" else (name + "-dev")
 
-def tip_archive(name, srcs, check, package_dir = None, platforms = {}, wasm = False):
+def tip_archive(name, srcs, check, check_dirs = None, package_dir = None, platforms = {}, wasm = False):
     """Declares `:<os>_<arch>` for each platform in //platforms: `srcs` built for it, packed by pkg_tar, and checked.
 
     Building `:<os>_<arch>` writes `<os>_<arch>.tar.gz` in the package's bazel-bin directory.
@@ -94,6 +94,7 @@ def tip_archive(name, srcs, check, package_dir = None, platforms = {}, wasm = Fa
       name: names the pkg_tar targets behind the archives, and the `<name>-dev` version of local builds.
       srcs: what pkg_tar packs, such as pkg_files targets.
       check: the `tip check` flags, {"comment": ..., "glibc": ..., "minos": ...}; a missing or empty value skips that rule.
+      check_dirs: the directories of the tarball `tip check` examines, such as ["go/bin"]; all of it by default.
       package_dir: the directory the files sit under in the tarball; `<version>.<os>-<arch>` by default.
       platforms: the platform to build an output with instead of //platforms:<os>_<arch>, such as
         {"darwin_arm64": "//platforms:darwin_arm64_xcode"}.
@@ -128,6 +129,7 @@ def tip_archive(name, srcs, check, package_dir = None, platforms = {}, wasm = Fa
             srcs = srcs,
             # Xcode exists only on a macOS runner; elsewhere `bazel build //targets/...` skips the output.
             target_compatible_with = ["@platforms//os:macos"] if platform.endswith("_xcode") else [],
+            check_dirs = check_dirs,
             visibility = ["//visibility:public"],
             **check
         )

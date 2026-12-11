@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_binary", "go_test")
 _SRCS = [
     "check.go",
     "gobuild.go",
+    "gomake.go",
     "main.go",
     "resolve.go",
     "sha3.go",
@@ -22,6 +23,7 @@ go_test(
     srcs = _SRCS + [
         "check_test.go",
         "gobuild_test.go",
+        "gomake_test.go",
         "resolve_test.go",
         "sha3_test.go",
         "smoke_test.go",

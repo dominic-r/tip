@@ -5,13 +5,15 @@ on:
     - cron: '30 23 * * *'
       timezone: America/New_York
   workflow_dispatch:
+    inputs:
+      publish:
+        description: release the build; false builds and smoke-tests only
+        type: boolean
+        default: true
 
 # write only in the release job, the one job that runs nothing from upstream
 permissions:
   contents: read
-
-env:
-  GOEXPERIMENT: runtimesecret,runtimefreegc,mapsplitgroup,newinliner
 
 jobs:
   version:
@@ -27,7 +29,8 @@ jobs:
       - id: v
         uses: ./.github/actions/resolve-version
         with:
-          repo: https://go.googlesource.com/go
+          # GitHub's mirror: Bazel downloads the commit from its archive endpoint (bazel/upstream.bzl).
+          repo: https://github.com/golang/go
           ref: refs/heads/master
           token: ${{ github.token }}
           # the compiler rejects a -lang newer than tip's own, so only the patch is faked
@@ -44,15 +47,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: stable
-          cache: false
-      - run: echo "GOROOT_BOOTSTRAP=$(go env GOROOT)" >> "$GITHUB_ENV"
       - uses: ./.github/actions/bazel-build
         with:
           target: go
-          repo: https://go.googlesource.com/go
+          repo: https://github.com/golang/go
           sha: ${{ needs.version.outputs.sha }}
           version: ${{ needs.version.outputs.version }}
           platforms: ${{ matrix.platform }}
@@ -67,6 +65,7 @@ jobs:
       id-token: write
       attestations: write
     needs: [version, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.publish) }}
     runs-on: ubuntu-26.04
     env:
       GHE_TOKEN: ${{ secrets.GHE_TOKEN }}
