@@ -6,9 +6,11 @@ targets/sources.json. In CI, workflows run resolve-version, check out the exact 
 --repo_env=TIP_UPSTREAM_SHA=<sha>.
 
 A sources.json entry with "tree": true is a source tree instead of a tarball: @upstream_<name> holds the commit's files
-with targets/<name>/upstream.BUILD as its BUILD.bazel, for Starlark rules to build. It ignores TIP_SRC_DIR and
-downloads TIP_UPSTREAM_SHA from GitHub. The entry's "patches" names patch files in targets/<name>/, applied in order
-with -p1 by Bazel's own patcher, which takes `git diff` output (it rejected a plain `diff -ru` of the same change).
+with targets/<name>/upstream.BUILD as its BUILD.bazel, for Starlark rules to build, and commit.bzl, whose COMMIT names
+the commit. It ignores TIP_SRC_DIR and downloads TIP_UPSTREAM_SHA from GitHub. The entry's "patches" names patch files
+in targets/<name>/, applied in order with -p1 by Bazel's own patcher, which takes `git diff` output (it rejected a plain
+`diff -ru` of the same change). Its "delete" names paths removed before anything else, such as a symlink loop that
+Bazel's glob cannot read.
 
 The "sqlite" entry names the amalgamation zip by "url" and "sha256" instead; CI passes the release `tip resolve sqlite`
 found as --repo_env=TIP_SQLITE_URL=<url> --repo_env=TIP_SQLITE_SHA256=<sha256>.
@@ -78,6 +80,9 @@ def _upstream_tree_impl(rctx):
         url = "https://github.com/%s/archive/%s.tar.gz" % (rctx.attr.repo, sha),
         stripPrefix = "%s-%s" % (rctx.attr.repo.split("/")[1], sha),
     )
+    for path in rctx.attr.delete:
+        if not rctx.delete(path):
+            fail("%s at %s has no %s; drop it from targets/sources.json" % (rctx.attr.repo, sha, path))
 
     # Starlark has no while loop; the bound is far above any upstream's directory count.
     dirs = [rctx.path(".")]
@@ -91,6 +96,7 @@ def _upstream_tree_impl(rctx):
                 rctx.delete(p)
     for patch in rctx.attr.patches:
         rctx.patch(patch, strip = 1)
+    rctx.file("commit.bzl", "COMMIT = %r\n" % sha)
     rctx.symlink(rctx.attr.build_file, "BUILD.bazel")
 
 _upstream_tree_repo = repository_rule(
@@ -101,6 +107,7 @@ _upstream_tree_repo = repository_rule(
         "default_sha": attr.string(mandatory = True),
         "build_file": attr.label(mandatory = True, allow_single_file = True),
         "patches": attr.label_list(allow_files = [".patch"]),
+        "delete": attr.string_list(),
     },
     environ = ["TIP_TARGET", "TIP_UPSTREAM_SHA"],
 )
@@ -158,6 +165,7 @@ def _upstream_impl(mctx):
                 default_sha = info["sha"],
                 build_file = Label("//targets/%s:upstream.BUILD" % name),
                 patches = [Label("//targets/%s:%s" % (name, f)) for f in info.get("patches", [])],
+                delete = info.get("delete", []),
             )
         else:
             _upstream_source_repo(

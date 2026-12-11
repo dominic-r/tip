@@ -1,11 +1,16 @@
 {
   "bazel-remote": {
     "repo": "buchgr/bazel-remote",
-    "sha": "7586516bfab045373eeece55048e441976fc8a27"
+    "sha": "7586516bfab045373eeece55048e441976fc8a27",
+    "tree": true
   },
   "buf": {
     "repo": "bufbuild/buf",
-    "sha": "494aebd61a97f37ecc89458445b1a659d9d23633"
+    "sha": "494aebd61a97f37ecc89458445b1a659d9d23633",
+    "tree": true,
+    "delete": [
+      "private/pkg/storage/storagetesting/testdata/symlink_loop"
+    ]
   },
   "ggml": {
     "repo": "ggml-org/llama.cpp",
@@ -23,7 +28,8 @@
   },
   "pmtiles": {
     "repo": "protomaps/go-pmtiles",
-    "sha": "a3e4951ea6a0477b784c27c1dcbfd9c130878c5a"
+    "sha": "a3e4951ea6a0477b784c27c1dcbfd9c130878c5a",
+    "tree": true
   },
   "protoc": {
     "repo": "protocolbuffers/protobuf",
@@ -37,7 +43,8 @@
   },
   "restic": {
     "repo": "restic/restic",
-    "sha": "9c88ff768f10c192dc6a87619a65a16374080e33"
+    "sha": "9c88ff768f10c192dc6a87619a65a16374080e33",
+    "tree": true
   },
   "sqlite": {
     "url": "https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip",

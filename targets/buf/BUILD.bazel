@@ -1,14 +1,49 @@
-load("//bazel:defs.bzl", "tip_package")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
+load("//bazel:archive.bzl", "tip_archive", "tip_smoke")
+load("//bazel:go.bzl", "tip_go_binary")
 
-tip_package(
+tip_go_binary(
+    name = "buf_bin",
+    srcs = "@upstream_buf//:srcs",
+    out = "buf",
+    go_mod = "@upstream_buf//:go.mod",
+    package = "./cmd/buf",
+)
+
+pkg_files(
+    name = "bin",
+    srcs = [":buf_bin"],
+    attributes = pkg_attributes(mode = "0755"),
+)
+
+pkg_files(
+    name = "root",
+    srcs = ["@upstream_buf//:licenses"],
+    attributes = pkg_attributes(mode = "0644"),
+)
+
+# Go writes no .comment section and, with cgo off, links no libc.
+tip_archive(
     name = "buf",
-    platforms = [
-        "linux/amd64",
-        "linux/arm64",
-        "darwin/arm64",
-        "darwin/amd64",
+    srcs = [
+        ":bin",
+        ":root",
     ],
-    requires_network = True,
-    smoke_test = "smoke_test.sh",
-    use_go = True,
+    check = {
+        "glibc": "2.41",
+        "minos": "13.0",
+    },
+)
+
+tip_smoke(
+    name = "smoke",
+    checks = [
+        {
+            "run": [
+                "buf",
+                "--version",
+            ],
+            "contains": ".",
+        },
+    ],
 )

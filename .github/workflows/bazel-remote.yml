@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '40 12 * * *'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: release the build; false builds and smoke-tests only
+        type: boolean
+        default: true
 
 # write only in the release job, the one job that runs nothing from upstream
 permissions:
@@ -39,9 +44,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-tip-go
-        with:
-          token: ${{ github.token }}
       - uses: ./.github/actions/bazel-build
         with:
           target: bazel-remote
@@ -60,7 +62,7 @@ jobs:
       id-token: write
       attestations: write
     needs: [version, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.publish) }}
     runs-on: ubuntu-26.04
     env:
       GHE_TOKEN: ${{ secrets.GHE_TOKEN }}
