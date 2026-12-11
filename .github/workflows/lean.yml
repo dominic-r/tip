@@ -21,7 +21,7 @@ jobs:
       sha: ${{ steps.v.outputs.sha }}
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
-      skip: ${{ steps.s.outputs.skip }}
+      skip: ${{ steps.v.outputs.skip }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,13 +34,9 @@ jobs:
           repo: https://github.com/leanprover/lean4
           tags: ${{ steps.pin.outputs.re }}
           token: ${{ github.token }}
+          released: lean
+          force: ${{ inputs.force }}
           stamp: echo lean-$TAG-d5.$DATE
-      - id: s
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FORCE: ${{ inputs.force }}
-          SHA: ${{ steps.v.outputs.sha }}
-        run: bash bazel/released.sh lean "$SHA" >> "$GITHUB_OUTPUT"
 
   build:
     needs: version

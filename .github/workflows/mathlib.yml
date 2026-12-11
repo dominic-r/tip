@@ -21,7 +21,7 @@ jobs:
       sha: ${{ steps.v.outputs.sha }}
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
-      skip: ${{ steps.s.outputs.skip }}
+      skip: ${{ steps.v.outputs.skip }}
       lean: ${{ steps.l.outputs.lean }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,13 +36,9 @@ jobs:
           repo: https://github.com/leanprover-community/mathlib4
           tags: ${{ steps.pin.outputs.re }}
           token: ${{ github.token }}
+          released: mathlib
+          force: ${{ inputs.force }}
           stamp: echo mathlib-$TAG-d5.$DATE
-      - id: s
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FORCE: ${{ inputs.force }}
-          SHA: ${{ steps.v.outputs.sha }}
-        run: bash bazel/released.sh mathlib "$SHA" >> "$GITHUB_OUTPUT"
       # our own Lean, the newest release of the pinned version, found here so the build job needs no token
       - id: l
         env:

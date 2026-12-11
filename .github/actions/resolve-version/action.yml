@@ -17,6 +17,12 @@ inputs:
   counter:
     description: append a same-day build number to the id
     default: 'true'
+  released:
+    description: tag prefix, such as lean; skip is true when a tag <released>-*-g<sha:0:9> already exists
+    default: ''
+  force:
+    description: true sets skip to false even when the commit is already released
+    default: 'false'
   token:
     required: true
 
@@ -29,6 +35,9 @@ outputs:
   tag:
     description: release tag, the build id and the upstream commit
     value: ${{ steps.r.outputs.tag }}
+  skip:
+    description: true when the released input is set and this repo already has a release of the commit
+    value: ${{ steps.r.outputs.skip }}
 
 runs:
   using: composite
@@ -41,6 +50,8 @@ runs:
         TAGS: ${{ inputs.tags }}
         STAMP: ${{ inputs.stamp }}
         COUNTER: ${{ inputs.counter }}
+        RELEASED: ${{ inputs.released }}
+        FORCE: ${{ inputs.force }}
         GH_TOKEN: ${{ inputs.token }}
       run: |
         # the token only goes to github.com, never to another upstream
@@ -73,3 +84,11 @@ runs:
         echo "sha=$sha" >> "$GITHUB_OUTPUT"
         echo "version=$version" >> "$GITHUB_OUTPUT"
         echo "tag=$version-g${sha:0:9}" >> "$GITHUB_OUTPUT"
+        skip=false
+        if [ -n "$RELEASED" ] && [ "$FORCE" != true ]; then
+          refs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASED-" --jq '.[].ref')
+          if grep -q -- "-g${sha:0:9}\$" <<< "$refs"; then
+            skip=true
+          fi
+        fi
+        echo "skip=$skip" >> "$GITHUB_OUTPUT"

@@ -22,7 +22,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       app_version: ${{ steps.a.outputs.app_version }}
       tag: ${{ steps.v.outputs.tag }}
-      skip: ${{ steps.s.outputs.skip }}
+      skip: ${{ steps.v.outputs.skip }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,6 +33,8 @@ jobs:
           repo: https://github.com/pingdotgg/t3code
           ref: refs/heads/main
           token: ${{ github.token }}
+          released: t3code
+          force: ${{ inputs.force }}
           stamp: |
             base=$(jq -r .version apps/desktop/package.json)
             core=${base%%[-+]*}
@@ -43,12 +45,6 @@ jobs:
         env:
           VERSION: ${{ steps.v.outputs.version }}
         run: echo "app_version=${VERSION#t3code-v}" >> "$GITHUB_OUTPUT"
-      - id: s
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FORCE: ${{ inputs.force }}
-          SHA: ${{ steps.v.outputs.sha }}
-        run: bash bazel/released.sh t3code "$SHA" >> "$GITHUB_OUTPUT"
 
   build_bundle:
     needs: version
