@@ -36,7 +36,9 @@ def _tip_archive_impl(ctx):
         else:
             files = [(f.basename, f) for f in src[DefaultInfo].files.to_list()]
         for dest, f in files:
-            link = ctx.actions.declare_file(stage + "/" + dest)
+            # A directory output, such as a cmake() install's lib/, is staged as one link; tip check descends into it.
+            declare = ctx.actions.declare_directory if f.is_directory else ctx.actions.declare_file
+            link = declare(stage + "/" + dest)
             ctx.actions.symlink(output = link, target_file = f)
             staged.append(link)
 

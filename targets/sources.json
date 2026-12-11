@@ -9,7 +9,8 @@
   },
   "ggml": {
     "repo": "ggml-org/llama.cpp",
-    "sha": "0c602eb629d974b6aa6642bb83a98a49a2a172c3"
+    "sha": "0c602eb629d974b6aa6642bb83a98a49a2a172c3",
+    "tree": true
   },
   "go": {
     "repo": "golang/go",

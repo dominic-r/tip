@@ -1,14 +1,126 @@
-load("//bazel:defs.bzl", "tip_package")
+load("@rules_foreign_cc//foreign_cc:defs.bzl", "cmake")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
+load("//bazel:archive.bzl", "tip_archive", "tip_smoke")
 
-tip_package(
-    name = "ggml",
-    pinned_cc = True,
-    platforms = [
-        "linux/amd64",
-        "linux/arm64",
-        "darwin/arm64",
-        "darwin/amd64",
+# libllama and the ggml libraries it loads, shared, with their headers and CMake/pkg-config files: what
+# `cmake --install` writes. The darwin outputs build with Xcode (tip_archive's platforms below), for Metal and
+# Accelerate; Linux builds with zig.
+cmake(
+    name = "ggml_build",
+    cache_entries = {
+        "BUILD_SHARED_LIBS": "ON",
+        "CMAKE_CXX_STANDARD": "17",
+        # GNUInstallDirs picks lib64 on some Linux hosts; the archive has always used lib/.
+        "CMAKE_INSTALL_LIBDIR": "lib",
+        "GGML_NATIVE": "OFF",
+        # zig ships no OpenMP runtime, and libgomp would be one more library every consumer must install.
+        "GGML_OPENMP": "OFF",
+        "LLAMA_BUILD_APP": "OFF",
+        "LLAMA_BUILD_COMMON": "OFF",
+        "LLAMA_BUILD_EXAMPLES": "OFF",
+        "LLAMA_BUILD_SERVER": "OFF",
+        "LLAMA_BUILD_TESTS": "OFF",
+        "LLAMA_BUILD_TOOLS": "OFF",
+        "LLAMA_CURL": "OFF",
+    } | select({
+        "//bazel:linux_amd64": {
+            "GGML_AVX2": "ON",
+            "GGML_F16C": "ON",
+            "GGML_FMA": "ON",
+        },
+        "//bazel:darwin_amd64": {
+            "CMAKE_OSX_ARCHITECTURES": "x86_64",
+            "CMAKE_OSX_DEPLOYMENT_TARGET": "13.0",
+            "GGML_AVX2": "ON",
+            "GGML_F16C": "ON",
+            "GGML_FMA": "ON",
+            "GGML_METAL": "OFF",
+        },
+        "//bazel:darwin_arm64": {
+            "CMAKE_OSX_ARCHITECTURES": "arm64",
+            "CMAKE_OSX_DEPLOYMENT_TARGET": "13.0",
+            "GGML_METAL": "ON",
+            "GGML_METAL_EMBED_LIBRARY": "ON",
+        },
+        "//conditions:default": {},
+    }),
+    # cmake() configures with CMAKE_INSTALL_PREFIX set to its output directory, which llama.pc would then name; an
+    # option overrides that cache entry, and the install goes to the output directory by --prefix instead.
+    generate_args = [
+        "-GNinja",
+        "-DCMAKE_INSTALL_PREFIX=/usr/local",
     ],
-    use_cmake = True,
-    use_ninja = True,
+    install_args = [
+        "--prefix",
+        "$$INSTALLDIR",
+    ],
+    lib_source = "@upstream_ggml//:srcs",
+    out_data_dirs = ["lib"],
+    # The libraries are in lib/ (out_data_dirs) under whatever names upstream gives them; without this, cmake()
+    # expects a lib/ggml_build.a.
+    out_headers_only = True,
+    # zig on the Linux platforms, Xcode on the darwin ones; neither exists on the host platform.
+    target_compatible_with = select({
+        "//platforms:xcode": [],
+        "//platforms:zig": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+filegroup(
+    name = "lib_dir",
+    srcs = [":ggml_build"],
+    output_group = "lib",
+)
+
+filegroup(
+    name = "include_dir",
+    srcs = [":ggml_build"],
+    output_group = "include",
+)
+
+pkg_files(
+    name = "lib",
+    srcs = [":lib_dir"],
+    attributes = pkg_attributes(mode = "0755"),
+)
+
+pkg_files(
+    name = "include",
+    srcs = [":include_dir"],
+    attributes = pkg_attributes(mode = "0644"),
+)
+
+tip_archive(
+    name = "ggml",
+    srcs = [
+        ":include",
+        ":lib",
+    ],
+    # comment applies to ELF files only, so the Xcode outputs pass it.
+    check = {
+        "comment": "clang version 20.1.2 (https://github.com/ziglang/zig-bootstrap 7ef74e656cf8ddbd6bf891a8475892aa1afa6891)",
+        "glibc": "2.41",
+        "minos": "13.0",
+    },
+    platforms = {
+        "darwin_amd64": "//platforms:darwin_amd64_xcode",
+        "darwin_arm64": "//platforms:darwin_arm64_xcode",
+    },
+)
+
+tip_smoke(
+    name = "smoke",
+    checks = {
+        "//bazel:" + p: [
+            {"file": "lib/libllama." + ("so" if p.startswith("linux") else "dylib")},
+            {"file": "include/llama.h"},
+        ]
+        for p in [
+            "linux_amd64",
+            "linux_arm64",
+            "darwin_amd64",
+            "darwin_arm64",
+        ]
+    },
 )

@@ -79,16 +79,12 @@ func (c *checker) fail(name, format string, args ...any) {
 func check(dir string, r rules) ([]string, error) {
 	c := &checker{rules: r, shipped: map[string]bool{}}
 	var files []string
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
+	err := walk(dir, func(path string, d fs.DirEntry) {
 		c.shipped[d.Name()] = true
 		// Follow symlinks: Bazel stages action inputs as symlinks to the real files.
 		if fi, err := os.Stat(path); err == nil && fi.Mode().IsRegular() {
 			files = append(files, path)
 		}
-		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -107,6 +103,25 @@ func check(dir string, r rules) ([]string, error) {
 		c.fail(dir, "no ELF, Mach-O or ar file to check")
 	}
 	return c.problems, nil
+}
+
+// walk calls fn for each file and symlink under dir that is not a directory, descending into symlinks to directories:
+// tip_archive stages a directory output, such as a cmake() install's lib/, as one symlink to it.
+func walk(dir string, fn func(path string, d fs.DirEntry)) error {
+	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			if fi, err := os.Stat(path); err == nil && fi.IsDir() {
+				// WalkDir does not descend into a symlink root; with a trailing separator the root resolves to the
+				// directory, and the paths under it keep the link's name.
+				return walk(path+string(filepath.Separator), fn)
+			}
+		}
+		fn(path, d)
+		return nil
+	})
 }
 
 // checkFile checks one file and reports whether it was an ELF, Mach-O or ar file.
