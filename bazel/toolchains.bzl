@@ -1,23 +1,23 @@
 """Hash-pinned build toolchains and static build dependencies for dominic-r/tip."""
 
-_TIP_GO_VERSION = "go1.28.99-d5.20261206.1"
-_TIP_GO_TAG = "go1.28.99-d5.20261206.1-g6b5c4f5c4"
+_TIP_GO_VERSION = "go1.28.99-d5.20261211.2"
+_TIP_GO_TAG = "go1.28.99-d5.20261211.2-g24e8bc0b4"
 _TIP_GO_ASSETS = {
     "linux_amd64": (
         "https://github.com/dominic-r/tip/releases/download/%s/%s.linux-amd64.tar.gz" % (_TIP_GO_TAG, _TIP_GO_VERSION),
-        "d771f32066249aeb43ee7486169dda13929b564b2eb8242b81362f7207c0e4c1",
+        "8063b198948669427dc5895800da50db8a9e5f7efb357fcf102937c6c471ac16",
     ),
     "linux_arm64": (
         "https://github.com/dominic-r/tip/releases/download/%s/%s.linux-arm64.tar.gz" % (_TIP_GO_TAG, _TIP_GO_VERSION),
-        "6bb42f6b36946b676f898d1ee466719875252e2d20fd5c5a3769e57af378434f",
+        "218fc4d39d77a2bca5656af162c3f0bad58942c44a92d90ae11f59912b2468c9",
     ),
     "darwin_arm64": (
         "https://github.com/dominic-r/tip/releases/download/%s/%s.darwin-arm64.tar.gz" % (_TIP_GO_TAG, _TIP_GO_VERSION),
-        "3671f325c4cca139214fef7c0cc323ba65a501c949bf59530f2f2c0ffe004155",
+        "9e6457c7821db0ac3fda2131b72a3bc4fae86312ffcaedd013685de9a85808cb",
     ),
     "darwin_amd64": (
         "https://github.com/dominic-r/tip/releases/download/%s/%s.darwin-amd64.tar.gz" % (_TIP_GO_TAG, _TIP_GO_VERSION),
-        "7a35a6190a004229cb462ccb36f3a08e5ada468d3634161d390509824401e2a7",
+        "1622dc7669e63dc12eac2914cdb812f339a3e398851cdc1abbb7b310053ac41c",
     ),
 }
 
