@@ -1,0 +1,32 @@
+name: apply-patches
+description: apply every *.patch in a directory to a git checkout, in name order; fail when there is none or one does not apply cleanly
+
+inputs:
+  patches:
+    description: directory of the patches, relative to the workspace
+    required: true
+  repo:
+    description: the checkout to patch, relative to the workspace
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PATCHES: ${{ inputs.patches }}
+        REPO: ${{ inputs.repo }}
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+        patches=("$GITHUB_WORKSPACE/$PATCHES"/*.patch)
+        if [ "${#patches[@]}" -eq 0 ]; then
+          echo "no patches in $PATCHES" >&2
+          exit 1
+        fi
+        for patch in "${patches[@]}"; do
+          echo "applying ${patch##*/}"
+          git -C "$REPO" apply --check "$patch"
+          git -C "$REPO" apply "$patch"
+        done
+        echo "applied ${#patches[@]} patches"

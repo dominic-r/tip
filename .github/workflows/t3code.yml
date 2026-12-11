@@ -67,7 +67,10 @@ jobs:
           git -C src fetch -q --depth 1 https://github.com/pingdotgg/t3code "$SHA"
           git -C src checkout -q FETCH_HEAD
       - name: Apply patches
-        run: (cd tip && "$(command -v bazelisk || command -v bazel)" run --config=ci //targets/t3code:apply_patches -- "$GITHUB_WORKSPACE/src")
+        uses: ./tip/.github/actions/apply-patches
+        with:
+          patches: tip/targets/t3code/patches
+          repo: src
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         env:
@@ -154,7 +157,10 @@ jobs:
           git -C src fetch -q --depth 1 https://github.com/pingdotgg/t3code "$SHA"
           git -C src checkout -q FETCH_HEAD
       - name: Apply patches
-        run: (cd tip && "$(command -v bazelisk || command -v bazel)" run --config=ci //targets/t3code:apply_patches -- "$GITHUB_WORKSPACE/src")
+        uses: ./tip/.github/actions/apply-patches
+        with:
+          patches: tip/targets/t3code/patches
+          repo: src
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         env:
@@ -256,7 +262,10 @@ jobs:
           git -C src fetch -q --depth 1 https://github.com/pingdotgg/t3code "$SHA"
           git -C src checkout -q FETCH_HEAD
       - name: Apply patches
-        run: (cd tip && "$(command -v bazelisk || command -v bazel)" run --config=ci //targets/t3code:apply_patches -- "$GITHUB_WORKSPACE/src")
+        uses: ./tip/.github/actions/apply-patches
+        with:
+          patches: tip/targets/t3code/patches
+          repo: src
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.15.0
         env:

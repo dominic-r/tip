@@ -5,7 +5,7 @@
 | `go` | `go.googlesource.com/go` | `master` (`GOEXPERIMENT=runtimesecret,runtimefreegc,mapsplitgroup,newinliner`) | Bazel (`//targets/go`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
 | `lean` | `leanprover/lean4` | pinned tag (`targets/lean/version`) | Bazel (`//targets/lean`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
 | `mathlib` | `leanprover-community/mathlib4` | pinned tag (`targets/lean/version`) | Bazel (`//targets/mathlib:build`) | `linux/amd64` |
-| `t3code` | `pingdotgg/t3code` + `targets/t3code/patches` | `main` | Bazel (`//targets/t3code:apply_patches`) + pnpm + Electron | `linux/{amd64,arm64}`, `darwin/arm64` |
+| `t3code` | `pingdotgg/t3code` + `targets/t3code/patches` | `main` | workflow (`git apply`, then pnpm and Electron) | `linux/{amd64,arm64}`, `darwin/arm64` |
 | `headscale` | `juanfont/headscale` | latest release tag (tip Go) | Bazel (`//targets/headscale`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
 | `restic` | `restic/restic` | latest release tag (tip Go) | Bazel (`//targets/restic`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
 | `buf` | `bufbuild/buf` | latest release tag (tip Go) | Bazel (`//targets/buf`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
