@@ -7,12 +7,8 @@ build --noremote_accept_cached
 build --noremote_upload_local_results
 build --disk_cache=
 
-# Keep host PATH available for standard POSIX/system tools (bash, cc, python3, node)
-# while build rules always prepend Bazel's hash-pinned tip_go ahead of PATH.
+# Keep host PATH available for standard POSIX/system tools (bash, python3, node) that tip_package builds still use.
 build --action_env=PATH
-build --action_env=TIP_GO_ROOT
-build --action_env=GOROOT_BOOTSTRAP
-build --action_env=GOEXPERIMENT
 build --action_env=NIX_LD_LIBRARY_PATH
 build --action_env=NIX_LD
 test --test_env=PATH

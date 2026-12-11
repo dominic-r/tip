@@ -67,7 +67,7 @@ filegroup(
     srcs = glob(["**"], exclude = ["BUILD.bazel", "REPO.bazel"]),
 )
 
-exports_files(["bin/go", "VERSION"])
+exports_files(["VERSION"])
 """)
 
 _tip_go_repo = repository_rule(implementation = _tip_go_impl)

@@ -6,7 +6,7 @@ load("@tip_env//:env.bzl", "TIP_VERSION")
 
 def _tip_stage_impl(ctx):
     stage = ctx.actions.declare_directory(ctx.label.name + "_stage")
-    inputs = [ctx.file.script] + ctx.files.tools + ctx.files.data
+    inputs = [ctx.file.script] + ctx.files.data
 
     env = {
         "PLATFORM_OS": ctx.attr.os,
@@ -21,9 +21,6 @@ def _tip_stage_impl(ctx):
     if ctx.file.sha_file:
         env["SHA_FILE"] = ctx.file.sha_file.path
         inputs.append(ctx.file.sha_file)
-    if ctx.file.go_bin:
-        env["BAZEL_GO_BIN"] = ctx.file.go_bin.path
-        inputs.append(ctx.file.go_bin)
 
     exec_reqs = {}
     if ctx.attr.requires_network:
@@ -43,21 +40,9 @@ else
   export UPSTREAM_SHA=""
 fi
 
-if [ -n "${TIP_GO_ROOT:-}" ] && [ -x "${TIP_GO_ROOT}/bin/go" ]; then
-  export GOROOT="$TIP_GO_ROOT"
-  export PATH="$GOROOT/bin:$PATH"
-  export GOTOOLCHAIN=local
-elif [ -n "${BAZEL_GO_BIN:-}" ]; then
-  export GOROOT="$(cd "$(dirname "$ROOT/$BAZEL_GO_BIN")/.." && pwd)"
-  export PATH="$GOROOT/bin:$PATH"
-  export GOTOOLCHAIN=local
-fi
-
 export HOME="$WORK/home"
-export GOPATH="$WORK/gopath"
-export GOCACHE="$WORK/gocache"
 export TMPDIR="$WORK/tmp"
-mkdir -p "$HOME" "$GOPATH" "$GOCACHE" "$TMPDIR" "$WORK/src"
+mkdir -p "$HOME" "$TMPDIR" "$WORK/src"
 
 if [ -n "${SRC_ARCHIVE:-}" ]; then
   export SRC_ARCHIVE="$ROOT/$SRC_ARCHIVE"
@@ -95,9 +80,7 @@ _tip_stage = rule(
         "src_archive": attr.label(allow_single_file = True),
         "sha_file": attr.label(allow_single_file = True),
         "script": attr.label(allow_single_file = True, mandatory = True),
-        "tools": attr.label_list(allow_files = True),
         "data": attr.label_list(allow_files = True),
-        "go_bin": attr.label(allow_single_file = True),
         "requires_network": attr.bool(default = False),
     },
 )
@@ -110,20 +93,15 @@ def tip_package(
         package_dir = None,
         has_src = True,
         data = [],
-        use_go = False,
         requires_network = False):
     """Declares per-platform reproducible .tar.gz targets (`:<os>_<arch>`) and an optional `:smoke` test."""
     version = TIP_VERSION if TIP_VERSION != "dev" else (name + "-dev")
 
-    tools = []
     extra = {}
     if has_src:
         repo = "@upstream_" + name.replace("-", "_").replace(".", "_")
         extra["src_archive"] = repo + "//:source"
         extra["sha_file"] = repo + "//:SHA"
-    if use_go:
-        tools.append("@tip_go//:tree")
-        extra["go_bin"] = "@tip_go//:bin/go"
 
     for plat in platforms:
         os_name, arch = plat.split("/")
@@ -136,7 +114,6 @@ def tip_package(
             arch = arch,
             version = version,
             script = script,
-            tools = tools,
             data = data,
             requires_network = requires_network,
             **extra
