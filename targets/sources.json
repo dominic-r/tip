@@ -44,7 +44,11 @@
   },
   "tesseract": {
     "repo": "tesseract-ocr/tesseract",
-    "sha": "4292f6890aa86ef64eba32090358f40f69dd6d28"
+    "sha": "4292f6890aa86ef64eba32090358f40f69dd6d28",
+    "tree": true,
+    "patches": [
+      "wasi.patch"
+    ]
   },
   "tippecanoe": {
     "repo": "felt/tippecanoe",

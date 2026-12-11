@@ -7,7 +7,8 @@ targets/sources.json. In CI, workflows run resolve-version, check out the exact 
 
 A sources.json entry with "tree": true is a source tree instead of a tarball: @upstream_<name> holds the commit's files
 with targets/<name>/upstream.BUILD as its BUILD.bazel, for Starlark rules to build. It ignores TIP_SRC_DIR and
-downloads TIP_UPSTREAM_SHA from GitHub.
+downloads TIP_UPSTREAM_SHA from GitHub. The entry's "patches" names patch files in targets/<name>/, applied in order
+with -p1 by Bazel's own patcher, which takes `git diff` output (it rejected a plain `diff -ru` of the same change).
 
 The "sqlite" entry names the amalgamation zip by "url" and "sha256" instead; CI passes the release `tip resolve sqlite`
 found as --repo_env=TIP_SQLITE_URL=<url> --repo_env=TIP_SQLITE_SHA256=<sha256>.
@@ -88,6 +89,8 @@ def _upstream_tree_impl(rctx):
                 dirs.append(p)
             elif p.basename in _UPSTREAM_BUILD_FILES:
                 rctx.delete(p)
+    for patch in rctx.attr.patches:
+        rctx.patch(patch, strip = 1)
     rctx.symlink(rctx.attr.build_file, "BUILD.bazel")
 
 _upstream_tree_repo = repository_rule(
@@ -97,6 +100,7 @@ _upstream_tree_repo = repository_rule(
         "repo": attr.string(mandatory = True),
         "default_sha": attr.string(mandatory = True),
         "build_file": attr.label(mandatory = True, allow_single_file = True),
+        "patches": attr.label_list(allow_files = [".patch"]),
     },
     environ = ["TIP_TARGET", "TIP_UPSTREAM_SHA"],
 )
@@ -153,6 +157,7 @@ def _upstream_impl(mctx):
                 repo = info["repo"],
                 default_sha = info["sha"],
                 build_file = Label("//targets/%s:upstream.BUILD" % name),
+                patches = [Label("//targets/%s:%s" % (name, f)) for f in info.get("patches", [])],
             )
         else:
             _upstream_source_repo(

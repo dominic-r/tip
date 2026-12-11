@@ -86,8 +86,9 @@ _NINJA_ASSETS = {
     ),
 }
 
-_LEPTONICA_VER = "1.87.0"
-_LEPTONICA_URL = "https://github.com/DanBloomberg/leptonica/archive/refs/tags/%s.tar.gz" % _LEPTONICA_VER
+# The leptonica release tesseract builds with, which its archive names in its VERSIONS file.
+LEPTONICA_VER = "1.87.0"
+_LEPTONICA_URL = "https://github.com/DanBloomberg/leptonica/archive/refs/tags/%s.tar.gz" % LEPTONICA_VER
 _LEPTONICA_SHA256 = "fa2b40c5caea96d1bb93a97486262aed8731b69ce25a84a6bf5d25323e33f631"
 
 def _host_platform(rctx):
@@ -227,11 +228,14 @@ exports_files(["ninja"])
 _ninja_repo = repository_rule(implementation = _ninja_impl)
 
 def _leptonica_impl(rctx):
-    rctx.download(url = _LEPTONICA_URL, sha256 = _LEPTONICA_SHA256, output = "leptonica.tar.gz")
-    rctx.file("VERSION", _LEPTONICA_VER + "\n")
+    rctx.download_and_extract(url = _LEPTONICA_URL, sha256 = _LEPTONICA_SHA256, stripPrefix = "leptonica-" + LEPTONICA_VER)
     rctx.file("BUILD.bazel", """package(default_visibility = ["//visibility:public"])
 
-exports_files(["leptonica.tar.gz", "VERSION"])
+# What cmake() configures and builds from.
+filegroup(
+    name = "srcs",
+    srcs = glob(["**"], exclude = ["BUILD.bazel", "REPO.bazel"]),
+)
 """)
 
 _leptonica_repo = repository_rule(implementation = _leptonica_impl)

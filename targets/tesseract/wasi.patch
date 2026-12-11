@@ -1,0 +1,44 @@
+diff --git a/src/lstm/dropout.cpp b/src/lstm/dropout.cpp
+index abe79cd..25de835 100644
+--- a/src/lstm/dropout.cpp
++++ b/src/lstm/dropout.cpp
+@@ -24,6 +24,7 @@
+ #include "tprintf.h"
+ 
+ #include <cstdint>   // for uint32_t
++#include <cstdlib>   // for std::abort
+ #include <stdexcept> // for std::invalid_argument
+ 
+ namespace tesseract {
+@@ -31,8 +32,8 @@ namespace tesseract {
+ Dropout::Dropout(const std::string &name, int ni, float dropout_rate, unsigned dropout_dim)
+     : Network(NT_DROPOUT, name, ni, ni), dropout_rate_(dropout_rate), dropout_dim_(dropout_dim) {
+   if (!IsValid(dropout_rate, dropout_dim)) {
+-    throw std::invalid_argument(
+-        "Invalid dropout layer. The rate must be in [0, 1), the dimension 0, 1 or 2.");
++    // tip: built with -fno-exceptions, so that hosts need no Wasm exception handling.
++    std::abort();
+   }
+ }
+ 
+diff --git a/src/viewer/svutil.cpp b/src/viewer/svutil.cpp
+index 58fc9bc..1c7ff95 100644
+--- a/src/viewer/svutil.cpp
++++ b/src/viewer/svutil.cpp
+@@ -36,6 +36,8 @@
+ #include <thread> // for std::this_thread
+ #include <vector>
+ 
++// tip: only the code that GRAPHICS_DISABLED leaves out uses these headers, and WASI has none of them.
++#ifndef GRAPHICS_DISABLED
+ #ifdef _WIN32
+ #  pragma comment(lib, "Ws2_32.lib")
+ #  include <winsock2.h> // for fd_set, send, ..
+@@ -53,6 +55,7 @@
+ #  endif
+ #  include <unistd.h>
+ #endif
++#endif
+ 
+ #if defined(_WIN32) && !defined(__GNUC__)
+ #  define strtok_r(str, delim, saveptr) strtok_s(str, delim, saveptr)

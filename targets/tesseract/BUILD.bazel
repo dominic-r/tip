@@ -1,12 +1,170 @@
-load("//bazel:defs.bzl", "tip_package")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_foreign_cc//foreign_cc:defs.bzl", "cmake")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
+load("@tip_env//:env.bzl", "TIP_VERSION")
+load("//bazel:archive.bzl", "tip_archive", "tip_smoke")
+load("//bazel:toolchains.bzl", "LEPTONICA_VER", "WASI_SDK_TAG")
 
-tip_package(
+# tesseract.wasm: tesseract's LSTM engine and C API with the pinned leptonica (raw pixel buffers only, no image codecs),
+# a WASI preview 1 reactor with SIMD128 and no C++ exceptions, so hosts such as wazero need no Wasm exception handling.
+# wasi-sdk builds it for //platforms:wasi_wasm32 (tip_archive's wasm). wasi.patch (targets/sources.json) adapts two
+# upstream sources to that build.
+
+# The emulations wasi-libc offers for mmap, process clocks and signals, which leptonica and tesseract use.
+_FLAGS = "-O3 -msimd128 -D_WASI_EMULATED_MMAN -D_WASI_EMULATED_PROCESS_CLOCKS -D_WASI_EMULATED_SIGNAL"
+
+# The C API a host needs to run OCR, and what it needs to allocate the image and initialise the module.
+_EXPORTS = [
+    "_initialize",
+    "malloc",
+    "free",
+    "TessVersion",
+    "TessBaseAPICreate",
+    "TessBaseAPIInit3",
+    "TessBaseAPISetImage",
+    "TessBaseAPISetPageSegMode",
+    "TessBaseAPISetSourceResolution",
+    "TessBaseAPISetVariable",
+    "TessBaseAPIGetUTF8Text",
+    "TessDeleteText",
+    "TessBaseAPIClear",
+    "TessBaseAPIEnd",
+    "TessBaseAPIDelete",
+]
+
+# NO_CONSOLE_IO drops leptonica's messages to stderr; wasi_shim.h stands in for mkstemp, which wasi-libc lacks.
+cmake(
+    name = "leptonica",
+    build_data = ["wasi_shim.h"],
+    cache_entries = {
+        "BUILD_PROG": "OFF",
+        "BUILD_SHARED_LIBS": "OFF",
+        "CMAKE_C_FLAGS": _FLAGS + " -DNO_CONSOLE_IO -include $$EXT_BUILD_ROOT$$/$(execpath wasi_shim.h)",
+        "ENABLE_GIF": "OFF",
+        "ENABLE_JPEG": "OFF",
+        "ENABLE_OPENJPEG": "OFF",
+        "ENABLE_PNG": "OFF",
+        "ENABLE_TIFF": "OFF",
+        "ENABLE_WEBP": "OFF",
+        "ENABLE_ZLIB": "OFF",
+        "SW_BUILD": "OFF",
+    },
+    generate_args = ["-GNinja"],
+    lib_source = "@leptonica_src//:srcs",
+    out_static_libs = ["libleptonica.a"],
+    target_compatible_with = ["//platforms:wasi_sdk"],
+)
+
+cmake(
+    name = "libtesseract",
+    cache_entries = {
+        "BUILD_SHARED_LIBS": "OFF",
+        "BUILD_TESTS": "OFF",
+        "BUILD_TRAINING_TOOLS": "OFF",
+        # Name sources by their path under the execroot in __FILE__ (ASSERT_HOST messages), not by the sandbox's.
+        "CMAKE_CXX_FLAGS": _FLAGS + " -fno-exceptions -ffile-prefix-map=$$EXT_BUILD_ROOT$$/=",
+        "CMAKE_C_FLAGS": _FLAGS,
+        "DISABLED_LEGACY_ENGINE": "ON",
+        "DISABLE_ARCHIVE": "ON",
+        "DISABLE_CURL": "ON",
+        "DISABLE_TIFF": "ON",
+        "ENABLE_NATIVE": "OFF",
+        "ENABLE_OPENCL": "OFF",
+        "ENABLE_PRECOMPILED_HEADERS": "OFF",
+        "FAST_FLOAT": "ON",
+        "GRAPHICS_DISABLED": "ON",
+        "INSTALL_CONFIGS": "OFF",
+        "LEPT_TIFF_RESULT": "1",
+        "OPENMP_BUILD": "OFF",
+        "USE_SYSTEM_ICU": "OFF",
+    },
+    generate_args = [
+        "-GNinja",
+        # cmake() drops cache entries with empty values.
+        "-DLEPT_TIFF_RESULT__TRYRUN_OUTPUT=",
+    ],
+    # `cmake --install` would install the programs and data the libtesseract target does not build.
+    install = False,
+    lib_source = "@upstream_tesseract//:srcs",
+    out_include_dir = "",
+    out_static_libs = ["libtesseract.a"],
+    postfix_script = "mkdir -p $$INSTALLDIR/lib && cp libtesseract.a $$INSTALLDIR/lib/",
+    target_compatible_with = ["//platforms:wasi_sdk"],
+    targets = ["libtesseract"],
+    deps = [":leptonica"],
+)
+
+cc_binary(
     name = "tesseract",
-    platforms = ["wasi/wasm32"],
-    smoke_target = "wasi_wasm32",
-    smoke_test = "smoke_test.sh",
-    use_cmake = True,
-    use_leptonica = True,
-    use_ninja = True,
-    use_wasi = True,
+    srcs = ["wasi_stubs.cpp"],
+    copts = [
+        "-O3",
+        "-msimd128",
+        "-fno-exceptions",
+    ],
+    linkopts = [
+        "-mexec-model=reactor",
+        "-Wl,--strip-debug",
+    ] + ["-Wl,--export=" + s for s in _EXPORTS] + [
+        "-lwasi-emulated-mman",
+        "-lwasi-emulated-process-clocks",
+        "-lwasi-emulated-signal",
+    ],
+    target_compatible_with = ["//platforms:wasi_sdk"],
+    deps = [":libtesseract"],
+)
+
+write_file(
+    name = "versions",
+    out = "VERSIONS",
+    content = [
+        "tesseract " + (TIP_VERSION if TIP_VERSION != "dev" else "tesseract-dev").removeprefix("tesseract-"),
+        "leptonica " + LEPTONICA_VER,
+        "wasi-sdk " + WASI_SDK_TAG,
+        "",
+    ],
+)
+
+pkg_files(
+    name = "root",
+    srcs = [
+        ":tesseract",
+        ":versions",
+        "@upstream_tesseract//:LICENSE",
+    ],
+    attributes = pkg_attributes(mode = "0644"),
+)
+
+pkg_files(
+    name = "include",
+    srcs = [
+        "@upstream_tesseract//:LICENSE",
+        "@upstream_tesseract//:include/tesseract/capi.h",
+    ],
+    attributes = pkg_attributes(mode = "0644"),
+    prefix = "include/tesseract",
+)
+
+tip_archive(
+    name = "tesseract",
+    srcs = [
+        ":include",
+        ":root",
+    ],
+    # No tip check rule applies to WebAssembly.
+    check = {},
+    wasm = True,
+)
+
+tip_smoke(
+    name = "smoke",
+    archive = ":wasi_wasm32",
+    checks = [
+        {
+            "exports": _EXPORTS + ["memory"],
+            "imports": ["wasi_snapshot_preview1"],
+            "wasm": "tesseract.wasm",
+        },
+    ],
 )
