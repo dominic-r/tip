@@ -1,12 +1,58 @@
-load("//bazel:defs.bzl", "tip_package")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
+load("//bazel:archive.bzl", "tip_archive", "tip_smoke")
 
-tip_package(
-    name = "tippecanoe",
-    platforms = [
-        "linux/amd64",
-        "linux/arm64",
-        "darwin/arm64",
-        "darwin/amd64",
+# `make install`'s layout: the six programs in bin/, the man page in share/man/man1/, plus LICENSE.md.
+pkg_files(
+    name = "bin",
+    srcs = [
+        "@upstream_tippecanoe//:tile-join",
+        "@upstream_tippecanoe//:tippecanoe",
+        "@upstream_tippecanoe//:tippecanoe-decode",
+        "@upstream_tippecanoe//:tippecanoe-enumerate",
+        "@upstream_tippecanoe//:tippecanoe-json-tool",
+        "@upstream_tippecanoe//:tippecanoe-overzoom",
     ],
-    smoke_test = "smoke_test.sh",
+    attributes = pkg_attributes(mode = "0755"),
+    prefix = "bin",
+)
+
+pkg_files(
+    name = "man",
+    srcs = ["@upstream_tippecanoe//:man/tippecanoe.1"],
+    attributes = pkg_attributes(mode = "0644"),
+    prefix = "share/man/man1",
+)
+
+pkg_files(
+    name = "root",
+    srcs = ["@upstream_tippecanoe//:LICENSE.md"],
+    attributes = pkg_attributes(mode = "0644"),
+)
+
+tip_archive(
+    name = "tippecanoe",
+    srcs = [
+        ":bin",
+        ":man",
+        ":root",
+    ],
+    check = {
+        "comment": "clang version 20.1.2 (https://github.com/ziglang/zig-bootstrap 7ef74e656cf8ddbd6bf891a8475892aa1afa6891)",
+        "glibc": "2.41",
+        "minos": "13.0",
+    },
+)
+
+tip_smoke(
+    name = "smoke",
+    checks = [
+        # tippecanoe prints its version on stderr
+        {
+            "run": [
+                "bin/tippecanoe",
+                "--version",
+            ],
+            "contains": "tippecanoe v",
+        },
+    ],
 )

@@ -45,6 +45,7 @@
   },
   "tippecanoe": {
     "repo": "felt/tippecanoe",
-    "sha": "68ab8dcc229f95b8b25877697d5e8d66783af503"
+    "sha": "68ab8dcc229f95b8b25877697d5e8d66783af503",
+    "tree": true
   }
 }
