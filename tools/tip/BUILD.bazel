@@ -2,6 +2,7 @@ load("@rules_go//go:def.bzl", "go_binary", "go_test")
 
 _SRCS = [
     "check.go",
+    "gobuild.go",
     "main.go",
     "resolve.go",
     "sha3.go",
@@ -20,10 +21,16 @@ go_test(
     name = "tip_test",
     srcs = _SRCS + [
         "check_test.go",
+        "gobuild_test.go",
         "resolve_test.go",
         "sha3_test.go",
         "smoke_test.go",
         "wasm_test.go",
     ],
-    data = glob(["testdata/**"]),
+    data = glob(["testdata/**"]) + [
+        "@tip_go//:VERSION",
+        "@tip_go//:tree",
+    ],
+    # TestGoBuild builds with the Go SDK the Go targets use.
+    env = {"TIP_TEST_GO_VERSION_FILE": "$(rlocationpath @tip_go//:VERSION)"},
 )

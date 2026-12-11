@@ -18,7 +18,8 @@
   },
   "headscale": {
     "repo": "juanfont/headscale",
-    "sha": "5aeae67c551d681f79e14be45eddac093c604de8"
+    "sha": "5aeae67c551d681f79e14be45eddac093c604de8",
+    "tree": true
   },
   "pmtiles": {
     "repo": "protomaps/go-pmtiles",

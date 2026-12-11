@@ -4,6 +4,7 @@ package(default_visibility = ["//visibility:public"])
 exports_files([
     "archive.bzl",
     "defs.bzl",
+    "go.bzl",
     "toolchains.bzl",
     "upstream.bzl",
     "wasi_sdk.bzl",

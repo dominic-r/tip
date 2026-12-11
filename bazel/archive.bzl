@@ -81,6 +81,10 @@ _tip_archive = rule(
     },
 )
 
+def tip_version(name):
+    """Returns the version being built: TIP_VERSION in CI, `<name>-dev` locally."""
+    return TIP_VERSION if TIP_VERSION != "dev" else (name + "-dev")
+
 def tip_archive(name, srcs, check, package_dir = None, platforms = {}, wasm = False):
     """Declares `:<os>_<arch>` for each platform in //platforms: `srcs` built for it, packed by pkg_tar, and checked.
 
@@ -103,7 +107,7 @@ def tip_archive(name, srcs, check, package_dir = None, platforms = {}, wasm = Fa
         fail("tip_archive: unknown platforms %s; use %s" % (unknown, _PLATFORMS))
     if wasm and platforms:
         fail("tip_archive: wasm = True builds only //platforms:wasi_wasm32; drop platforms")
-    version = TIP_VERSION if TIP_VERSION != "dev" else (name + "-dev")
+    version = tip_version(name)
 
     for plat in [_WASM] if wasm else _PLATFORMS:
         os_name, arch = plat.split("_")
