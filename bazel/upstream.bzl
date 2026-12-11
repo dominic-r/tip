@@ -8,6 +8,9 @@ targets/sources.json. In CI, workflows run resolve-version, check out the exact 
 A sources.json entry with "tree": true is a source tree instead of a tarball: @upstream_<name> holds the commit's files
 with targets/<name>/upstream.BUILD as its BUILD.bazel, for Starlark rules to build. It ignores TIP_SRC_DIR and
 downloads TIP_UPSTREAM_SHA from GitHub.
+
+The "sqlite" entry names the amalgamation zip by "url" and "sha256" instead; CI passes the release `tip resolve sqlite`
+found as --repo_env=TIP_SQLITE_URL=<url> --repo_env=TIP_SQLITE_SHA256=<sha256>.
 """
 
 def _tip_env_impl(rctx):
@@ -98,6 +101,37 @@ _upstream_tree_repo = repository_rule(
     environ = ["TIP_TARGET", "TIP_UPSTREAM_SHA"],
 )
 
+def _sqlite_amalgamation_impl(rctx):
+    url, sha256 = rctx.getenv("TIP_SQLITE_URL", ""), rctx.getenv("TIP_SQLITE_SHA256", "")
+    if bool(url) != bool(sha256):
+        fail("set TIP_SQLITE_URL and TIP_SQLITE_SHA256 together, or neither to build the pin in targets/sources.json")
+    if not url:
+        url, sha256 = rctx.attr.url, rctx.attr.sha256
+    zip_name = url.rsplit("/", 1)[1]
+    if not zip_name.startswith("sqlite-amalgamation-") or not zip_name.endswith(".zip"):
+        fail("%s does not name a sqlite-amalgamation-*.zip" % url)
+    rctx.download_and_extract(url = url, sha256 = sha256, stripPrefix = zip_name.removesuffix(".zip"))
+
+    version = ""
+    for line in rctx.read("sqlite3.h").splitlines():
+        if line.startswith("#define SQLITE_VERSION "):
+            version = line.split('"')[1]
+            break
+    if not version or version.strip("0123456789.") or version.count(".") != 2:
+        fail("sqlite3.h in %s has no #define SQLITE_VERSION \"x.y.z\"" % url)
+    rctx.file("VERSION", version + "\n")
+    rctx.symlink(rctx.attr.build_file, "BUILD.bazel")
+
+_sqlite_amalgamation_repo = repository_rule(
+    implementation = _sqlite_amalgamation_impl,
+    attrs = {
+        "url": attr.string(mandatory = True),
+        "sha256": attr.string(mandatory = True),
+        "build_file": attr.label(mandatory = True, allow_single_file = True),
+    },
+    environ = ["TIP_SQLITE_URL", "TIP_SQLITE_SHA256"],
+)
+
 def _repo_name(target):
     return "upstream_" + target.replace("-", "_").replace(".", "_")
 
@@ -105,7 +139,14 @@ def _upstream_impl(mctx):
     _tip_env_repo(name = "tip_env")
     sources = json.decode(mctx.read(Label("//targets:sources.json")))
     for name, info in sorted(sources.items()):
-        if info.get("tree"):
+        if "url" in info:
+            _sqlite_amalgamation_repo(
+                name = _repo_name(name),
+                url = info["url"],
+                sha256 = info["sha256"],
+                build_file = Label("//targets/%s:upstream.BUILD" % name),
+            )
+        elif info.get("tree"):
             _upstream_tree_repo(
                 name = _repo_name(name),
                 target = name,
@@ -124,5 +165,5 @@ def _upstream_impl(mctx):
 
 upstream = module_extension(
     implementation = _upstream_impl,
-    doc = "Provides @tip_env and @upstream_<target> source archives and trees.",
+    doc = "Provides @tip_env, @upstream_<target> source archives and trees, and @upstream_sqlite.",
 )

@@ -20,6 +20,9 @@ inputs:
   smoke:
     description: run //targets/<target>:smoke when a built platform matches the host or is wasi/wasm32
     default: 'true'
+  repo-env:
+    description: newline-separated KEY=VALUE lines, each passed to Bazel as --repo_env
+    default: ''
 
 runs:
   using: composite
@@ -55,6 +58,7 @@ runs:
         VERSION: ${{ inputs.version }}
         PLATFORMS: ${{ inputs.platforms }}
         SMOKE: ${{ inputs.smoke }}
+        REPO_ENV: ${{ inputs.repo-env }}
       run: |
         set -euo pipefail
         bazel_bin=$(command -v bazelisk || command -v bazel || true)
@@ -72,6 +76,11 @@ runs:
         if [ -n "$REPO" ]; then
           repo_args+=("--repo_env=TIP_SRC_DIR=$GITHUB_WORKSPACE/src")
         fi
+        while IFS= read -r kv; do
+          [ -n "$kv" ] || continue
+          [[ $kv =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || { echo "repo-env line '$kv' is not KEY=VALUE" >&2; exit 1; }
+          repo_args+=("--repo_env=$kv")
+        done <<< "$REPO_ENV"
 
         host_os=$(uname -s | tr '[:upper:]' '[:lower:]')
         host_arch=$(uname -m)

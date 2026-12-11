@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '25 11 * * *'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: release the build; false builds and smoke-tests only
+        type: boolean
+        default: true
 
 # write only in the release job, the one job that runs nothing from upstream
 permissions:
@@ -14,6 +19,8 @@ jobs:
     runs-on: ubuntu-26.04
     outputs:
       sqlite: ${{ steps.v.outputs.sqlite }}
+      url: ${{ steps.v.outputs.url }}
+      sha256: ${{ steps.v.outputs.sha256 }}
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
     steps:
@@ -23,7 +30,7 @@ jobs:
       - id: v
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash targets/sqlite/version.sh >> "$GITHUB_OUTPUT"
+        run: bazel run //tools/tip -- resolve sqlite >> "$GITHUB_OUTPUT"
 
   build:
     needs: version
@@ -45,6 +52,9 @@ jobs:
           target: sqlite
           version: ${{ needs.version.outputs.version }}
           platforms: ${{ matrix.platform }}
+          repo-env: |
+            TIP_SQLITE_URL=${{ needs.version.outputs.url }}
+            TIP_SQLITE_SHA256=${{ needs.version.outputs.sha256 }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ strategy.job-index }}
@@ -56,7 +66,7 @@ jobs:
       id-token: write
       attestations: write
     needs: [version, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.publish) }}
     runs-on: ubuntu-26.04
     env:
       GHE_TOKEN: ${{ secrets.GHE_TOKEN }}

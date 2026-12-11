@@ -71,6 +71,7 @@ use_repo(
     "upstream_protoc",
     "upstream_quickjs",
     "upstream_restic",
+    "upstream_sqlite",
     "upstream_tesseract",
     "upstream_tippecanoe",
 )

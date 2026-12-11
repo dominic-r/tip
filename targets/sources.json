@@ -35,6 +35,10 @@
     "repo": "restic/restic",
     "sha": "9c88ff768f10c192dc6a87619a65a16374080e33"
   },
+  "sqlite": {
+    "url": "https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip",
+    "sha256": "c3408626159420e3096ff78825648787eb92e3e1250ecbae1ea096cfeb1fd782"
+  },
   "tesseract": {
     "repo": "tesseract-ocr/tesseract",
     "sha": "4292f6890aa86ef64eba32090358f40f69dd6d28"

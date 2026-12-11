@@ -1,17 +1,101 @@
-load("//bazel:defs.bzl", "tip_package")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_static_library.bzl", "cc_static_library")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
+load("//bazel:archive.bzl", "tip_archive", "tip_smoke")
 
-exports_files(["version.sh"])
+# The C targets build only for //platforms, which carry a C toolchain; tip_archive builds them for each.
+cc_binary(
+    name = "sqlite3_shell",
+    srcs = ["@upstream_sqlite//:shell.c"],
+    target_compatible_with = ["//platforms:zig"],
+    deps = ["@upstream_sqlite//:sqlite3_for_shell"],
+)
 
-tip_package(
-    name = "sqlite",
-    has_src = False,
-    pinned_cc = True,
-    platforms = [
-        "linux/amd64",
-        "linux/arm64",
-        "darwin/arm64",
-        "darwin/amd64",
+cc_static_library(
+    name = "sqlite3",
+    target_compatible_with = ["//platforms:zig"],
+    deps = ["@upstream_sqlite//:sqlite3"],
+)
+
+pkg_files(
+    name = "bin",
+    srcs = [":sqlite3_shell"],
+    attributes = pkg_attributes(mode = "0755"),
+    prefix = "bin",
+    renames = {":sqlite3_shell": "sqlite3"},
+)
+
+pkg_files(
+    name = "lib",
+    srcs = [":sqlite3"],
+    attributes = pkg_attributes(mode = "0644"),
+    prefix = "lib",
+)
+
+pkg_files(
+    name = "include",
+    srcs = [
+        "@upstream_sqlite//:sqlite3.h",
+        "@upstream_sqlite//:sqlite3ext.h",
     ],
-    requires_network = True,
-    smoke_test = "smoke_test.sh",
+    attributes = pkg_attributes(mode = "0644"),
+    prefix = "include",
+)
+
+# sqlite is public domain; LICENSE is the blessing from the top of sqlite3.c.
+pkg_files(
+    name = "root",
+    srcs = [
+        "LICENSE",
+        "@upstream_sqlite//:VERSION",
+    ],
+    attributes = pkg_attributes(mode = "0644"),
+)
+
+tip_archive(
+    name = "sqlite",
+    srcs = [
+        ":bin",
+        ":include",
+        ":lib",
+        ":root",
+    ],
+    check = {
+        "comment": "clang version 20.1.2 (https://github.com/ziglang/zig-bootstrap 7ef74e656cf8ddbd6bf891a8475892aa1afa6891)",
+        "glibc": "2.41",
+        "minos": "13.0",
+    },
+)
+
+tip_smoke(
+    name = "smoke",
+    checks = [
+        {"file": "lib/libsqlite3.a"},
+        {"file": "include/sqlite3.h"},
+        {
+            "run": [
+                "bin/sqlite3",
+                ":memory:",
+                "select sqlite_version();",
+            ],
+            "stdout_file": "VERSION",
+        },
+        {
+            # bytecode() exists only with the shell's own options, as configure builds it
+            "run": [
+                "bin/sqlite3",
+                ":memory:",
+                "select 1 from bytecode('select 1') limit 1;",
+            ],
+            "stdout": "1",
+        },
+        {
+            "run": [
+                "bin/sqlite3",
+                ":memory:",
+                "create virtual table t using fts5(x); insert into t values ('tip'); select count(*) from t where t match 'tip';",
+            ],
+            "stdout": "1",
+        },
+    ],
 )
