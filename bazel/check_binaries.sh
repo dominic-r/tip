@@ -76,7 +76,8 @@ while IFS= read -r -d '' f; do
       ;;
     213c617263683e0a)
       found=1
-      if [ -n "$otool" ] && "$otool" -l "$f" 2>/dev/null | grep -q LC_SEGMENT; then
+      # grep reads all of otool's output: with -q it would exit early and pipefail would report otool's SIGPIPE
+      if [ -n "$otool" ] && "$otool" -l "$f" 2>/dev/null | grep LC_SEGMENT >/dev/null; then
         check_macho "$f"
       else
         check_elf_comments "$f"
