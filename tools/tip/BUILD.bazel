@@ -8,6 +8,7 @@ _SRCS = [
     "main.go",
     "resolve.go",
     "sha3.go",
+    "sign.go",
     "smoke.go",
     "wasm.go",
 ]
@@ -28,6 +29,7 @@ go_test(
         "lake_test.go",
         "resolve_test.go",
         "sha3_test.go",
+        "sign_test.go",
         "smoke_test.go",
         "wasm_test.go",
     ],

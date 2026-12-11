@@ -80,7 +80,8 @@ runs:
           fi
         done
 
-        "$bazel_bin" build "${repo_args[@]}" "${build_targets[@]}"
+        # The profile shows where a build spends its time (bazel analyze-profile, or chrome://tracing); see below.
+        "$bazel_bin" build "${repo_args[@]}" "--profile=$RUNNER_TEMP/bazel-profile.json.gz" "${build_targets[@]}"
         for p in $PLATFORMS; do
           os=${p%/*}
           arch=${p#*/}
@@ -90,3 +91,20 @@ runs:
         if [ "$SMOKE" = "true" ] && [ "$run_smoke" = "true" ]; then
           "$bazel_bin" test "${repo_args[@]}" "//targets/$TARGET:smoke"
         fi
+
+    - id: profile
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        PLATFORMS: ${{ inputs.platforms }}
+      run: |
+        name="bazel-profile-$TARGET-$(printf '%s' "$PLATFORMS" | tr '/ ' '-_')"
+        echo "name=$name" >> "$GITHUB_OUTPUT"
+    - if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: ${{ steps.profile.outputs.name }}
+        path: ${{ runner.temp }}/bazel-profile.json.gz
+        if-no-files-found: ignore
+        retention-days: 14

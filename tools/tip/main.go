@@ -1,4 +1,5 @@
-// Command tip holds the build-time checks, Go and Lake builds and version resolution for dominic-r/tip targets.
+// Command tip holds the build-time checks, Go and Lake builds, version resolution and release signing for
+// dominic-r/tip targets.
 //
 // Usage:
 //
@@ -8,6 +9,7 @@
 //	tip lake-build --lake FILE --src DIR --lean-version FILE --target T --name N [--timeout D] --out DIR
 //	tip smoke ARCHIVE SPEC_FILE
 //	tip resolve sqlite|mpfr|lean
+//	tip sign --product P --tag TAG --out FILE [--server URL] [--platform GLOB=OS-ARCH]... FILE...
 package main
 
 import (
@@ -37,6 +39,8 @@ func main() {
 		os.Exit(runSmoke(os.Args[2:]))
 	case "resolve":
 		os.Exit(runResolve(os.Args[2:]))
+	case "sign":
+		os.Exit(runSign(os.Args[2:]))
 	default:
 		usage()
 	}
@@ -49,6 +53,7 @@ func usage() {
   tip go-make --bootstrap DIR --src DIR --version V [--goexperiment E] --goos OS --goarch ARCH --out DIR
   tip lake-build --lake FILE --src DIR --lean-version FILE --target T --name N [--timeout D] --out DIR
   tip smoke ARCHIVE SPEC_FILE
-  tip resolve sqlite|mpfr|lean`)
+  tip resolve sqlite|mpfr|lean
+  tip sign --product P --tag TAG --out FILE [--server URL] [--platform GLOB=OS-ARCH]... FILE...`)
 	os.Exit(2)
 }
