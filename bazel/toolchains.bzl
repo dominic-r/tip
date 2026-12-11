@@ -42,50 +42,6 @@ _WASI_SDK_ASSETS = {
     ),
 }
 
-_CMAKE_VER = "4.5.1"
-_CMAKE_ASSETS = {
-    "linux_amd64": (
-        "https://github.com/Kitware/CMake/releases/download/v%s/cmake-%s-linux-x86_64.tar.gz" % (_CMAKE_VER, _CMAKE_VER),
-        "83b71181fb62b4fe8f26067a9321448572e7a43bd04ff6c7f54a24c33698f16d",
-        "cmake-%s-linux-x86_64" % _CMAKE_VER,
-    ),
-    "linux_arm64": (
-        "https://github.com/Kitware/CMake/releases/download/v%s/cmake-%s-linux-aarch64.tar.gz" % (_CMAKE_VER, _CMAKE_VER),
-        "3bec208f11ed96c173032eeaf97937c54dd246acefee22acd7794a6b4e70d536",
-        "cmake-%s-linux-aarch64" % _CMAKE_VER,
-    ),
-    "darwin_arm64": (
-        "https://github.com/Kitware/CMake/releases/download/v%s/cmake-%s-macos-universal.tar.gz" % (_CMAKE_VER, _CMAKE_VER),
-        "e1fb288543e4eb2a410e385ecebc64323bda51f0205782f2b094ccd5d572ca2d",
-        "cmake-%s-macos-universal/CMake.app/Contents" % _CMAKE_VER,
-    ),
-    "darwin_amd64": (
-        "https://github.com/Kitware/CMake/releases/download/v%s/cmake-%s-macos-universal.tar.gz" % (_CMAKE_VER, _CMAKE_VER),
-        "e1fb288543e4eb2a410e385ecebc64323bda51f0205782f2b094ccd5d572ca2d",
-        "cmake-%s-macos-universal/CMake.app/Contents" % _CMAKE_VER,
-    ),
-}
-
-_NINJA_VER = "1.13.2"
-_NINJA_ASSETS = {
-    "linux_amd64": (
-        "https://github.com/ninja-build/ninja/releases/download/v%s/ninja-linux.zip" % _NINJA_VER,
-        "5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6",
-    ),
-    "linux_arm64": (
-        "https://github.com/ninja-build/ninja/releases/download/v%s/ninja-linux-aarch64.zip" % _NINJA_VER,
-        "fd2cacc8050a7f12a16a2e48f9e06fca5c14fc4c2bee2babb67b58be17a607fc",
-    ),
-    "darwin_arm64": (
-        "https://github.com/ninja-build/ninja/releases/download/v%s/ninja-mac.zip" % _NINJA_VER,
-        "c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b",
-    ),
-    "darwin_amd64": (
-        "https://github.com/ninja-build/ninja/releases/download/v%s/ninja-mac.zip" % _NINJA_VER,
-        "c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b",
-    ),
-}
-
 # The leptonica release tesseract builds with, which its archive names in its VERSIONS file.
 LEPTONICA_VER = "1.87.0"
 _LEPTONICA_URL = "https://github.com/DanBloomberg/leptonica/archive/refs/tags/%s.tar.gz" % LEPTONICA_VER
@@ -122,13 +78,7 @@ load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["TAG", "share/cmake/wasi-sdk-p1.cmake"])
-
-# For tip_package's use_wasi.
-filegroup(
-    name = "tree",
-    srcs = glob(["**"], exclude = ["BUILD.bazel", "REPO.bazel"]),
-)
+exports_files(["TAG"])
 
 filegroup(
     name = "files",
@@ -196,37 +146,6 @@ def _wasi_sdk_impl(rctx):
 
 _wasi_sdk_repo = repository_rule(implementation = _wasi_sdk_impl)
 
-def _cmake_impl(rctx):
-    plat = _host_platform(rctx)
-    if plat not in _CMAKE_ASSETS:
-        fail("cmake has no archive for host platform %s" % plat)
-    url, sha256, strip_prefix = _CMAKE_ASSETS[plat]
-    rctx.download_and_extract(url = url, sha256 = sha256, stripPrefix = strip_prefix)
-    rctx.file("BUILD.bazel", """package(default_visibility = ["//visibility:public"])
-
-filegroup(
-    name = "tree",
-    srcs = glob(["**"], exclude = ["BUILD.bazel", "REPO.bazel"]),
-)
-
-exports_files(["bin/cmake"])
-""")
-
-_cmake_repo = repository_rule(implementation = _cmake_impl)
-
-def _ninja_impl(rctx):
-    plat = _host_platform(rctx)
-    if plat not in _NINJA_ASSETS:
-        fail("ninja has no archive for host platform %s" % plat)
-    url, sha256 = _NINJA_ASSETS[plat]
-    rctx.download_and_extract(url = url, sha256 = sha256)
-    rctx.file("BUILD.bazel", """package(default_visibility = ["//visibility:public"])
-
-exports_files(["ninja"])
-""")
-
-_ninja_repo = repository_rule(implementation = _ninja_impl)
-
 def _leptonica_impl(rctx):
     rctx.download_and_extract(url = _LEPTONICA_URL, sha256 = _LEPTONICA_SHA256, stripPrefix = "leptonica-" + LEPTONICA_VER)
     rctx.file("BUILD.bazel", """package(default_visibility = ["//visibility:public"])
@@ -243,12 +162,10 @@ _leptonica_repo = repository_rule(implementation = _leptonica_impl)
 def _toolchains_impl(mctx):
     _tip_go_repo(name = "tip_go")
     _wasi_sdk_repo(name = "wasi_sdk")
-    _cmake_repo(name = "cmake")
-    _ninja_repo(name = "ninja")
     _leptonica_repo(name = "leptonica_src")
     return mctx.extension_metadata(reproducible = True)
 
 toolchains = module_extension(
     implementation = _toolchains_impl,
-    doc = "Hash-pinned toolchains (tip_go, wasi_sdk, cmake, ninja) and static source archives (leptonica_src).",
+    doc = "Hash-pinned toolchains (tip_go, wasi_sdk) and static source trees (leptonica_src).",
 )

@@ -60,9 +60,7 @@ tools.pkgconfig(mode = "noop")
 toolchains = use_extension("//bazel:toolchains.bzl", "toolchains")
 use_repo(
     toolchains,
-    "cmake",
     "leptonica_src",
-    "ninja",
     "tip_go",
     "wasi_sdk",
 )

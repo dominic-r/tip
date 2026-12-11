@@ -24,24 +24,6 @@ def _tip_stage_impl(ctx):
     if ctx.file.go_bin:
         env["BAZEL_GO_BIN"] = ctx.file.go_bin.path
         inputs.append(ctx.file.go_bin)
-    if ctx.file.wasi_cmake:
-        env["BAZEL_WASI_CMAKE"] = ctx.file.wasi_cmake.path
-        inputs.append(ctx.file.wasi_cmake)
-    if ctx.file.wasi_tag:
-        env["BAZEL_WASI_TAG"] = ctx.file.wasi_tag.path
-        inputs.append(ctx.file.wasi_tag)
-    if ctx.file.cmake_bin:
-        env["BAZEL_CMAKE_BIN"] = ctx.file.cmake_bin.path
-        inputs.append(ctx.file.cmake_bin)
-    if ctx.file.ninja_bin:
-        env["BAZEL_NINJA_BIN"] = ctx.file.ninja_bin.path
-        inputs.append(ctx.file.ninja_bin)
-    if ctx.file.leptonica_archive:
-        env["BAZEL_LEPTONICA_ARCHIVE"] = ctx.file.leptonica_archive.path
-        inputs.append(ctx.file.leptonica_archive)
-    if ctx.file.leptonica_version:
-        env["BAZEL_LEPTONICA_VERSION"] = ctx.file.leptonica_version.path
-        inputs.append(ctx.file.leptonica_version)
 
     exec_reqs = {}
     if ctx.attr.requires_network:
@@ -69,21 +51,6 @@ elif [ -n "${BAZEL_GO_BIN:-}" ]; then
   export GOROOT="$(cd "$(dirname "$ROOT/$BAZEL_GO_BIN")/.." && pwd)"
   export PATH="$GOROOT/bin:$PATH"
   export GOTOOLCHAIN=local
-fi
-
-if [ -n "${BAZEL_CMAKE_BIN:-}" ]; then
-  export PATH="$(cd "$(dirname "$ROOT/$BAZEL_CMAKE_BIN")" && pwd):$PATH"
-fi
-if [ -n "${BAZEL_NINJA_BIN:-}" ]; then
-  export PATH="$(cd "$(dirname "$ROOT/$BAZEL_NINJA_BIN")" && pwd):$PATH"
-fi
-if [ -n "${BAZEL_WASI_CMAKE:-}" ]; then
-  export WASI_SDK_PATH="$(cd "$(dirname "$ROOT/$BAZEL_WASI_CMAKE")/../.." && pwd)"
-  export WASI_SDK_TAG="$(cat "$ROOT/$BAZEL_WASI_TAG")"
-fi
-if [ -n "${BAZEL_LEPTONICA_ARCHIVE:-}" ]; then
-  export LEPTONICA_ARCHIVE="$ROOT/$BAZEL_LEPTONICA_ARCHIVE"
-  export LEPTONICA_VERSION="$(cat "$ROOT/$BAZEL_LEPTONICA_VERSION")"
 fi
 
 export HOME="$WORK/home"
@@ -131,12 +98,6 @@ _tip_stage = rule(
         "tools": attr.label_list(allow_files = True),
         "data": attr.label_list(allow_files = True),
         "go_bin": attr.label(allow_single_file = True),
-        "wasi_cmake": attr.label(allow_single_file = True),
-        "wasi_tag": attr.label(allow_single_file = True),
-        "cmake_bin": attr.label(allow_single_file = True),
-        "ninja_bin": attr.label(allow_single_file = True),
-        "leptonica_archive": attr.label(allow_single_file = True),
-        "leptonica_version": attr.label(allow_single_file = True),
         "requires_network": attr.bool(default = False),
     },
 )
@@ -146,15 +107,10 @@ def tip_package(
         platforms,
         script = "build.sh",
         smoke_test = None,
-        smoke_target = None,
         package_dir = None,
         has_src = True,
         data = [],
         use_go = False,
-        use_wasi = False,
-        use_cmake = False,
-        use_ninja = False,
-        use_leptonica = False,
         requires_network = False):
     """Declares per-platform reproducible .tar.gz targets (`:<os>_<arch>`) and an optional `:smoke` test."""
     version = TIP_VERSION if TIP_VERSION != "dev" else (name + "-dev")
@@ -168,18 +124,6 @@ def tip_package(
     if use_go:
         tools.append("@tip_go//:tree")
         extra["go_bin"] = "@tip_go//:bin/go"
-    if use_wasi:
-        tools.append("@wasi_sdk//:tree")
-        extra["wasi_cmake"] = "@wasi_sdk//:share/cmake/wasi-sdk-p1.cmake"
-        extra["wasi_tag"] = "@wasi_sdk//:TAG"
-    if use_cmake:
-        tools.append("@cmake//:tree")
-        extra["cmake_bin"] = "@cmake//:bin/cmake"
-    if use_ninja:
-        extra["ninja_bin"] = "@ninja//:ninja"
-    if use_leptonica:
-        extra["leptonica_archive"] = "@leptonica_src//:leptonica.tar.gz"
-        extra["leptonica_version"] = "@leptonica_src//:VERSION"
 
     for plat in platforms:
         os_name, arch = plat.split("/")
@@ -207,25 +151,19 @@ def tip_package(
         )
 
     if smoke_test:
-        if smoke_target:
-            smoke_data = [":" + smoke_target]
-            smoke_args = ["$(rootpath :%s)" % smoke_target]
-        else:
-            smoke_data = select({
+        sh_test(
+            name = "smoke",
+            srcs = [smoke_test],
+            data = select({
                 "//bazel:linux_amd64": [":linux_amd64"],
                 "//bazel:linux_arm64": [":linux_arm64"],
                 "//bazel:darwin_arm64": [":darwin_arm64"],
                 "//bazel:darwin_amd64": [":darwin_amd64"],
-            })
-            smoke_args = select({
+            }),
+            args = select({
                 "//bazel:linux_amd64": ["$(rootpath :linux_amd64)"],
                 "//bazel:linux_arm64": ["$(rootpath :linux_arm64)"],
                 "//bazel:darwin_arm64": ["$(rootpath :darwin_arm64)"],
                 "//bazel:darwin_amd64": ["$(rootpath :darwin_amd64)"],
-            })
-        sh_test(
-            name = "smoke",
-            srcs = [smoke_test],
-            data = smoke_data,
-            args = smoke_args,
+            }),
         )
