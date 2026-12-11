@@ -1,0 +1,21 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_test")
+
+go_binary(
+    name = "tip",
+    srcs = [
+        "check.go",
+        "main.go",
+    ],
+    pure = "on",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "tip_test",
+    srcs = [
+        "check.go",
+        "check_test.go",
+        "main.go",
+    ],
+    data = glob(["testdata/**"]),
+)

@@ -2,6 +2,7 @@
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
+    "archive.bzl",
     "check_binaries.sh",
     "defs.bzl",
     "toolchains.bzl",
