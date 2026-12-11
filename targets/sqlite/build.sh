@@ -21,13 +21,9 @@ mkdir src
 tar -xzf sqlite.tar.gz -C src --strip-components=1
 cd src
 
-host=()
-if [ "$PLATFORM_OS/$PLATFORM_ARCH" = darwin/amd64 ]; then
-  export CFLAGS="-arch x86_64" LDFLAGS="-arch x86_64"
-  host=(--host=x86_64-apple-darwin)
-fi
-./configure --prefix="$STAGE_DIR" --disable-shared --disable-load-extension --disable-readline --all \
-  ${host[@]+"${host[@]}"}
+# autosetup wants a prefixed cross compiler for --host, so build x86_64 on the arm64 runner through -arch instead
+[ "$PLATFORM_OS/$PLATFORM_ARCH" != darwin/amd64 ] || export CC="cc -arch x86_64"
+./configure --prefix="$STAGE_DIR" --disable-shared --disable-load-extension --disable-readline --all
 make -j"$(getconf _NPROCESSORS_ONLN)"
 make install
 rm -rf "$STAGE_DIR/share" "$STAGE_DIR/lib/pkgconfig"
