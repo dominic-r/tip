@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '15 10 * * *'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: release the build; false builds and smoke-tests only
+        type: boolean
+        default: true
 
 # write only in the release job, the one job that runs nothing from upstream
 permissions:
@@ -14,6 +19,8 @@ jobs:
     runs-on: ubuntu-26.04
     outputs:
       mpfr: ${{ steps.v.outputs.mpfr }}
+      gmp: ${{ steps.v.outputs.gmp }}
+      skip: ${{ steps.v.outputs.skip }}
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
     steps:
@@ -23,12 +30,12 @@ jobs:
       - id: v
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash targets/mpfr/version.sh >> "$GITHUB_OUTPUT"
+        run: bazel run //tools/tip -- resolve mpfr >> "$GITHUB_OUTPUT"
 
   build:
     needs: version
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -40,8 +47,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y m4
       - uses: ./.github/actions/bazel-build
         with:
           target: mpfr
@@ -58,7 +63,8 @@ jobs:
       id-token: write
       attestations: write
     needs: [version, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    # skip: a release of these gmp and mpfr versions exists already
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.version.outputs.skip != 'true' && (github.event_name != 'workflow_dispatch' || inputs.publish) }}
     runs-on: ubuntu-26.04
     env:
       GHE_TOKEN: ${{ secrets.GHE_TOKEN }}
@@ -73,14 +79,14 @@ jobs:
       - uses: ./.github/actions/release
         with:
           tag: ${{ needs.version.outputs.tag }}
-          notes: mpfr ${{ needs.version.outputs.mpfr }}
+          notes: mpfr ${{ needs.version.outputs.mpfr }}, gmp ${{ needs.version.outputs.gmp }}
           token: ${{ github.token }}
       - if: env.GHE_TOKEN != ''
         uses: ./.github/actions/mirror-ghe
         with:
           repo: d5/tip
           tag: ${{ needs.version.outputs.tag }}
-          notes: mpfr ${{ needs.version.outputs.mpfr }}
+          notes: mpfr ${{ needs.version.outputs.mpfr }}, gmp ${{ needs.version.outputs.gmp }}
           token: ${{ env.GHE_TOKEN }}
 
   notify-failure:

@@ -1,17 +1,80 @@
-load("//bazel:defs.bzl", "tip_package")
+load("@rules_cc//cc:cc_static_library.bzl", "cc_static_library")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
+load("//bazel:archive.bzl", "cc_public_headers", "tip_archive", "tip_smoke")
 
-exports_files(["version.sh"])
+# GMP and MPFR come from their BCR modules (versions in MODULE.bazel); `tip resolve mpfr` names releases after them.
+# A cc_static_library holds every object of its deps, so libmpfr.a carries GMP's objects as well as MPFR's.
+# The C targets build only for //platforms, which carry a C toolchain; tip_archive builds them for each.
+cc_static_library(
+    name = "gmp",
+    target_compatible_with = ["//platforms:zig"],
+    deps = ["@gmp"],
+)
 
-tip_package(
+cc_static_library(
     name = "mpfr",
-    has_src = False,
-    pinned_cc = True,
-    platforms = [
-        "linux/amd64",
-        "linux/arm64",
-        "darwin/arm64",
-        "darwin/amd64",
+    target_compatible_with = ["//platforms:zig"],
+    deps = ["@mpfr"],
+)
+
+pkg_files(
+    name = "lib",
+    srcs = [
+        ":gmp",
+        ":mpfr",
     ],
-    requires_network = True,
-    smoke_test = "smoke_test.sh",
+    attributes = pkg_attributes(mode = "0644"),
+    prefix = "lib",
+)
+
+# gmp.h (generated for the target platform), mpf2mpfr.h and mpfr.h: what make install puts in include/.
+cc_public_headers(
+    name = "headers",
+    target_compatible_with = ["//platforms:zig"],
+    deps = [
+        "@gmp",
+        "@mpfr",
+    ],
+)
+
+pkg_files(
+    name = "include",
+    srcs = [":headers"],
+    attributes = pkg_attributes(mode = "0644"),
+    prefix = "include",
+)
+
+# The licences of the libraries as built; the GPL texts they extend (COPYING) stay out, as before.
+pkg_files(
+    name = "root",
+    srcs = [
+        "@gmp//:COPYING.LESSERv3",
+        "@mpfr//:COPYING.LESSER",
+    ],
+    attributes = pkg_attributes(mode = "0644"),
+)
+
+tip_archive(
+    name = "mpfr",
+    srcs = [
+        ":include",
+        ":lib",
+        ":root",
+    ],
+    check = {
+        "comment": "clang version 20.1.2 (https://github.com/ziglang/zig-bootstrap 7ef74e656cf8ddbd6bf891a8475892aa1afa6891)",
+        "glibc": "2.41",
+        "minos": "13.0",
+    },
+)
+
+# The archive holds no program, and the test host has no C compiler to link one against it.
+tip_smoke(
+    name = "smoke",
+    checks = [
+        {"file": "lib/libgmp.a"},
+        {"file": "lib/libmpfr.a"},
+        {"file": "include/gmp.h"},
+        {"file": "include/mpfr.h"},
+    ],
 )

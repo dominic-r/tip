@@ -1,7 +1,11 @@
-"""tip_archive: release tarballs for each platform in //platforms, checked by `tip check`; tip_smoke tests them."""
+"""tip_archive: release tarballs for each platform in //platforms, checked by `tip check`; tip_smoke tests them.
+
+cc_public_headers names the headers C libraries publish, for a tarball's include/.
+"""
 
 load("@bazel_skylib//rules:native_binary.bzl", "native_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_pkg//pkg:providers.bzl", "PackageFilesInfo")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@tip_env//:env.bzl", "TIP_VERSION")
@@ -143,3 +147,24 @@ def tip_smoke(name, checks):
         data = [":" + spec] + select({k: [v] for k, v in host.items()}),
         args = select({k: ["smoke", "$(rootpath %s)" % v, "$(rootpath :%s)" % spec] for k, v in host.items()}),
     )
+
+def _cc_public_headers_impl(ctx):
+    # A library with include_prefix or strip_include_prefix lists each header twice, as written and as its symlink
+    # under _virtual_includes; both have one name in include/, so keep the header as written.
+    return [DefaultInfo(files = depset([
+        f
+        for dep in ctx.attr.deps
+        for f in dep[CcInfo].compilation_context.direct_public_headers
+        if "/_virtual_includes/" not in f.path
+    ]))]
+
+cc_public_headers = rule(
+    implementation = _cc_public_headers_impl,
+    doc = """The `hdrs` of each library in `deps` (not their deps' headers), as files.
+
+A BCR module's cc_library publishes its headers to dependents but need not export them as files a pkg_files can name.
+""",
+    attrs = {
+        "deps": attr.label_list(mandatory = True, providers = [CcInfo]),
+    },
+)

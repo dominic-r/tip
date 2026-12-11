@@ -15,7 +15,7 @@
 | `tesseract` | `tesseract-ocr/tesseract` + pinned `leptonica` | latest release tag (WASI preview 1 SIMD128 reactor) | Bazel (`//targets/tesseract`) | `wasi/wasm32` |
 | `quickjs` | `quickjs-ng/quickjs` | latest release tag (WASI preview 1 reactor) | Bazel (`//targets/quickjs`) | `wasi/wasm32` |
 | `ggml` | `ggml-org/llama.cpp` | latest release tag | Bazel (`//targets/ggml`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
-| `mpfr` | GNU MPFR + GMP | latest release tags | Bazel (`//targets/mpfr`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
+| `mpfr` | GNU MPFR + GMP (BCR `mpfr` and `gmp` modules) | versions pinned in `MODULE.bazel` | Bazel (`//targets/mpfr`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
 | `sqlite` | `sqlite.org` amalgamation | latest release | Bazel (`//targets/sqlite`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
 | `tippecanoe` | `felt/tippecanoe` | latest release tag | Bazel (`//targets/tippecanoe`) | `linux/{amd64,arm64}`, `darwin/{amd64,arm64}` |
 
