@@ -9,6 +9,10 @@ on:
         description: build even when this upstream commit is already released
         type: boolean
         default: false
+      publish:
+        description: release the build; false builds only
+        type: boolean
+        default: true
 
 # write only in the release job, the one job that runs nothing from upstream
 permissions:
@@ -22,7 +26,6 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       tag: ${{ steps.v.outputs.tag }}
       skip: ${{ steps.v.outputs.skip }}
-      lean: ${{ steps.l.outputs.lean }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,41 +42,29 @@ jobs:
           released: mathlib
           force: ${{ inputs.force }}
           stamp: echo mathlib-$TAG-d5.$DATE
-      # our own Lean, the newest release of the pinned version, found here so the build job needs no token
-      - id: l
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          pin=$(cat targets/lean/version)
-          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName' |
-            grep "^lean-$pin-d5\." | sort -V | tail -1)
-          [ -n "$tag" ] || { echo "no lean-$pin release yet: run the lean workflow first" >&2; exit 1; }
-          echo "lean=$tag" >> "$GITHUB_OUTPUT"
 
   build:
     needs: version
     if: needs.version.outputs.skip != 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 355
-    env:
-      LEAN_TAG: ${{ needs.version.outputs.lean }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-      - name: Fetch Mathlib source and build via Bazel
+      # Lean is upstream's release for this runner, at targets/lean/version and the SHA-256 targets/lean/sha256.json pins
+      - name: Build Mathlib
         env:
           SHA: ${{ needs.version.outputs.sha }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
-          rm -rf src
-          git init -q src
-          git -C src fetch -q --depth 1 https://github.com/leanprover-community/mathlib4 "$SHA"
-          git -C src checkout -q FETCH_HEAD
-          mkdir -p "$GITHUB_WORKSPACE/dist"
-          "$(command -v bazelisk || command -v bazel)" run --config=ci //targets/mathlib:build -- "$PWD/src" "$GITHUB_WORKSPACE/dist/$VERSION.linux-amd64"
+          bazel build --config=ci --repo_env=TIP_TARGET=mathlib "--repo_env=TIP_UPSTREAM_SHA=$SHA" //targets/mathlib:parts
+          mkdir -p dist
+          for part in bazel-bin/targets/mathlib/parts/*.tar.gz; do
+            cp "$part" "dist/$VERSION.linux-amd64.${part##*/}"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: mathlib
@@ -87,7 +78,7 @@ jobs:
       id-token: write
       attestations: write
     needs: [version, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.publish) }}
     runs-on: ubuntu-26.04
     env:
       GHE_TOKEN: ${{ secrets.GHE_TOKEN }}

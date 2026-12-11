@@ -1,8 +1,12 @@
-load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("//bazel:lake.bzl", "tip_lake_build")
 
-sh_binary(
-    name = "build",
-    srcs = ["build.sh"],
-    data = ["//targets/lean:version"],
-    visibility = ["//visibility:public"],
+# The release: bazel-bin/targets/mathlib/parts/{01,02,...}.tar.gz, mathlib/ with Mathlib and its dependencies built.
+tip_lake_build(
+    name = "parts",
+    srcs = "@upstream_mathlib//:srcs",
+    dir = "mathlib",
+    target = "Mathlib",
+    # Leaves the workflow's 355 minutes time to pack and upload.
+    build_timeout = "5h",
+    toolchain_file = "@upstream_mathlib//:lean-toolchain",
 )

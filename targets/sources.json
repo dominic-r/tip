@@ -27,6 +27,11 @@
     "sha": "5aeae67c551d681f79e14be45eddac093c604de8",
     "tree": true
   },
+  "mathlib": {
+    "repo": "leanprover-community/mathlib4",
+    "sha": "fc4f59e577feb1a4956671bc04ac18aaaf8cd842",
+    "tree": true
+  },
   "pmtiles": {
     "repo": "protomaps/go-pmtiles",
     "sha": "a3e4951ea6a0477b784c27c1dcbfd9c130878c5a",

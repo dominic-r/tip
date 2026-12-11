@@ -1,10 +1,11 @@
-// Command tip holds the build-time checks, Go builds and version resolution for dominic-r/tip targets.
+// Command tip holds the build-time checks, Go and Lake builds and version resolution for dominic-r/tip targets.
 //
 // Usage:
 //
 //	tip check [--comment C] [--glibc V] [--minos V] [--stamp FILE] DIR...
 //	tip go-build --goroot DIR --src DIR --goos OS --goarch ARCH [--ldflags FLAGS] --out FILE PACKAGE
 //	tip go-make --bootstrap DIR --src DIR --version V [--goexperiment E] --goos OS --goarch ARCH --out DIR
+//	tip lake-build --lake FILE --src DIR --lean-version FILE --target T --name N [--timeout D] --out DIR
 //	tip smoke ARCHIVE SPEC_FILE
 //	tip resolve sqlite|mpfr|lean
 package main
@@ -30,6 +31,8 @@ func main() {
 		os.Exit(runGoBuild(os.Args[2:]))
 	case "go-make":
 		os.Exit(runGoMake(os.Args[2:]))
+	case "lake-build":
+		os.Exit(runLakeBuild(os.Args[2:]))
 	case "smoke":
 		os.Exit(runSmoke(os.Args[2:]))
 	case "resolve":
@@ -44,6 +47,7 @@ func usage() {
   tip check [--comment C] [--glibc V] [--minos V] [--stamp FILE] DIR...
   tip go-build --goroot DIR --src DIR --goos OS --goarch ARCH [--ldflags FLAGS] --out FILE PACKAGE
   tip go-make --bootstrap DIR --src DIR --version V [--goexperiment E] --goos OS --goarch ARCH --out DIR
+  tip lake-build --lake FILE --src DIR --lean-version FILE --target T --name N [--timeout D] --out DIR
   tip smoke ARCHIVE SPEC_FILE
   tip resolve sqlite|mpfr|lean`)
 	os.Exit(2)

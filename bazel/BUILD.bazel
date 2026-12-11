@@ -5,6 +5,7 @@ exports_files([
     "archive.bzl",
     "defs.bzl",
     "go.bzl",
+    "lake.bzl",
     "toolchains.bzl",
     "upstream.bzl",
     "wasi_sdk.bzl",

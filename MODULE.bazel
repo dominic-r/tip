@@ -83,6 +83,7 @@ use_repo(
     "upstream_lean_darwin_arm64",
     "upstream_lean_linux_amd64",
     "upstream_lean_linux_arm64",
+    "upstream_mathlib",
     "upstream_pmtiles",
     "upstream_protoc",
     "upstream_quickjs",
