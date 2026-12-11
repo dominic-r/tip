@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # the t3-helper release bundled as the resource monitor; each job pins its platform's SHA-256
+  T3_HELPER_RELEASE: r20261211.15
+
 jobs:
   version:
     runs-on: ubuntu-26.04
@@ -136,9 +140,11 @@ jobs:
           - arch: x64
             runner: ubuntu-26.04
             helper_platform: linux-amd64
+            helper_sha256: 9fd9fd1458500ac089c477155a03014f1118846f224ea256ea9aa2e70b2d0eee
           - arch: arm64
             runner: ubuntu-26.04-arm
             helper_platform: linux-arm64
+            helper_sha256: 7876f8ed54ca7e6929b0f2b52ccb0698b8a6bd01218df9f9da2d5ab44b9b39d4
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
@@ -193,20 +199,16 @@ jobs:
             mv "$client/vite-manifest.release.json" "$client/.vite/manifest.json"
           fi
       - name: Fetch t3-helper
+        env:
+          PLATFORM: ${{ matrix.helper_platform }}
+          SHA256: ${{ matrix.helper_sha256 }}
         run: |
           set -euo pipefail
           target_dir="$RUNNER_TEMP/cli-resource-monitor/linux-${{ matrix.arch }}"
           mkdir -p "$target_dir"
-          hdr="$RUNNER_TEMP/t3-helper.headers"
           bin="$target_dir/t3-resource-monitor"
-          curl -fsSL -D "$hdr" -o "$bin" \
-            "https://dlpublic.d5static.ca/p/t3-helper/latest/${{ matrix.helper_platform }}/t3-helper"
-          want="$(awk 'tolower($1)=="x-d5-sha256:"{gsub("\r",""); print $2}' "$hdr" | tail -n1)"
-          if [ -z "$want" ]; then
-            echo "missing X-D5-SHA256 response header from dlpublic.d5static.ca" >&2
-            exit 1
-          fi
-          printf '%s  %s\n' "$want" "$bin" | sha256sum -c -
+          curl -fsSL -o "$bin" "https://dlpublic.d5static.ca/p/t3-helper/$T3_HELPER_RELEASE/$PLATFORM/t3-helper"
+          printf '%s  %s\n' "$SHA256" "$bin" | sha256sum -c -
           chmod +x "$bin"
           "$bin" version
       - name: Apply web client branding
@@ -297,20 +299,15 @@ jobs:
           fi
       - name: Fetch t3-helper
         working-directory: src
+        env:
+          SHA256: ad9266d30870bebeac8998f3fbe9548635cfb153ff1a7f2998873ed01243424a
         run: |
           set -euo pipefail
           target_dir="native/resource-monitor/target/aarch64-apple-darwin/release"
           mkdir -p "$target_dir"
-          hdr="$RUNNER_TEMP/t3-helper.headers"
           bin="$target_dir/t3-resource-monitor"
-          curl -fsSL -D "$hdr" -o "$bin" \
-            "https://dlpublic.d5static.ca/p/t3-helper/latest/darwin-arm64/t3-helper"
-          want="$(awk 'tolower($1)=="x-d5-sha256:"{gsub("\r",""); print $2}' "$hdr" | tail -n1)"
-          if [ -z "$want" ]; then
-            echo "missing X-D5-SHA256 response header from dlpublic.d5static.ca" >&2
-            exit 1
-          fi
-          printf '%s  %s\n' "$want" "$bin" | shasum -a 256 -c -
+          curl -fsSL -o "$bin" "https://dlpublic.d5static.ca/p/t3-helper/$T3_HELPER_RELEASE/darwin-arm64/t3-helper"
+          printf '%s  %s\n' "$SHA256" "$bin" | shasum -a 256 -c -
           chmod +x "$bin"
           "$bin" version
       - name: Build macOS arm64 desktop artifact
