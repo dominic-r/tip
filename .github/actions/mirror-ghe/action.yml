@@ -24,4 +24,9 @@ runs:
         REPO: ${{ inputs.repo }}
         TAG: ${{ inputs.tag }}
         NOTES: ${{ inputs.notes }}
-      run: gh release create --repo "$REPO" --title "$TAG" --notes "$NOTES" -- "$TAG" *.tar.gz SHA256SUMS
+      # attestation.d5.json is missing when this run found the tag already released on github.com
+      run: |
+        set -euo pipefail
+        extra=()
+        [ ! -f attestation.d5.json ] || extra+=(attestation.d5.json)
+        gh release create --repo "$REPO" --title "$TAG" --notes "$NOTES" -- "$TAG" *.tar.gz SHA256SUMS "${extra[@]}"

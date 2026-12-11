@@ -1,0 +1,23 @@
+name: join-tailnet
+description: join the d5 tailnet, whose tag:ci reaches d5vm's port 443 (notify.d5apis.ca, signing.d5apis.ca)
+
+inputs:
+  tailnet-key:
+    description: tip's reusable, ephemeral tag:ci pre-auth key for control.pandafusion.si, wrapped for tailnet lock
+    required: true
+  role:
+    description: what the node is for, the end of its hostname
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+      with:
+        authkey: ${{ inputs.tailnet-key }}
+        version: 1.104.5
+        sha256sum: 720cbbccbfc03d8b55df72afc19e5a72e31b0f65934700aa6fa38074d4ad7bf7
+        hostname: ci-tip-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.role }}
+        args: --login-server=https://control.pandafusion.si
+        # A cache hit skips the sha256 check, and any job on main could write the entry.
+        use-cache: "false"

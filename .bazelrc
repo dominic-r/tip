@@ -1,8 +1,9 @@
 # dominic-r/tip Bazel configuration.
 #
 # Supply-chain rule: NEVER enable a remote action cache or shared disk build cache.
-# Every release artifact is compiled from scratch inside its build runner so SLSA
-# provenance attests a clean build from source.
+# Every release is compiled from scratch on its runner, from downloads checked against pinned
+# SHA-256s except the README's accepted exceptions; an action cache shared with other jobs would
+# put their code in the release.
 build --noremote_accept_cached
 build --noremote_upload_local_results
 build --disk_cache=

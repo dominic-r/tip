@@ -47,7 +47,7 @@ What a build reads beyond pinned inputs:
 4. `protoc`'s CMake build clones abseil with the runner's git, at the tag protobuf's `version.json` names.
 5. `ggml` on macOS builds with the runner's Xcode. `t3code` builds in its workflow with node, Vite+ and Electron, after
    `git apply` of `targets/t3code/patches`; it bundles `t3-helper` pinned by release and SHA-256.
-6. Workflow steps (checkout, version resolution, attestation, release, notification) use the runner's git, gh, curl
+6. Workflow steps (checkout, version resolution, release, notification) use the runner's git, gh, curl
    and jq.
 7. wasi-sdk's Linux clang loads the runner's `libtinfo.so.6` and `libstdc++.so.6`.
 
@@ -59,11 +59,23 @@ nix-ld's libraries and ncurses (for wasi-sdk's clang).
 
 ### Verification
 
+Each release carries `SHA256SUMS` and `attestation.d5.json`, a manifest signed by `signing.d5apis.ca` (ML-DSA-65,
+format `d5.manifest-attestation.v1`) that lists every file of the release with its SHA-256.
+
+- Who can get one signed: a job of this repository on `main`, in the `release` environment (deployable from `main`
+  only), naming only `tip-*` products.
+- What the service records from the job's GitHub OIDC token, not from what the job sends: the commit, the run, and the
+  workflow (`builder_ref`).
+- What d5source's `tip-updater` adds before it pins a release: the tag's commit is on `main` and signed by the owner's
+  SSH key, the manifest verifies against the pinned key and names exactly the files `SHA256SUMS` lists, and every
+  downloaded archive matches its sum.
+- What nothing proves: that a build was clean. The service sees only the sums the release job sends; the archives
+  come from build jobs that run upstream build code.
+
+There is no public verifier; d5source's `tip-updater` is the one that checks these.
+
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing
-gh attestation verify <archive> \
-  --repo dominic-r/tip \
-  --signer-workflow dominic-r/tip/.github/workflows/<target>.yml
 ```
 
 ### License

@@ -1,5 +1,5 @@
 name: release
-description: sum dist/, attest it and publish it as a release of this repo, unless the tag is already released
+description: sum dist/, have signing.d5apis.ca attest it and publish it as a release of this repo, unless the tag is already released
 
 inputs:
   tag:
@@ -8,59 +8,121 @@ inputs:
     default: ''
   token:
     required: true
+  tailnet-key:
+    description: tip's tag:ci pre-auth key; signing.d5apis.ca answers on the tailnet only
+    required: true
+  files:
+    description: space-separated bash globs, in dist/, of the files to sum, sign and release
+    default: '*.tar.gz'
+  platforms:
+    description: newline-separated GLOB=OS-ARCH, for files whose names hold no .<os>-<arch>. (tip sign --platform)
+    default: ''
+
+outputs:
+  released:
+    description: true when the tag already had a published release and this run published nothing
+    value: ${{ steps.check.outputs.released }}
 
 runs:
   using: composite
   steps:
-    - id: sum
+    # A draft is what a run that failed between creating and publishing the release left behind: start it again.
+    - id: check
       shell: bash
-      working-directory: dist
       env:
         GH_TOKEN: ${{ inputs.token }}
         TAG: ${{ inputs.tag }}
       run: |
-        if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-          echo released=true >> "$GITHUB_OUTPUT"
-          exit 0
+        set -euo pipefail
+        if draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2>/dev/null); then
+          if [ "$draft" = "false" ]; then
+            echo released=true >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
         fi
-        sha256sum -- *.tar.gz > SHA256SUMS
         echo released=false >> "$GITHUB_OUTPUT"
-    # consumers check each archive was built by this workflow on main: gh attestation verify --bundle
-    # Sigstore's transparency log sometimes answers 500. The release is made only after an attempt succeeds, and a
-    # retry at worst adds a second log entry for the same archives, so try three times, a minute apart.
-    - id: attest
-      if: steps.sum.outputs.released == 'false'
-      continue-on-error: true
-      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-      with:
-        subject-path: dist/*.tar.gz
-    - if: steps.sum.outputs.released == 'false' && steps.attest.outcome == 'failure'
+
+    - if: steps.check.outputs.released == 'false'
       shell: bash
-      run: sleep 60
-    - id: attest2
-      if: steps.sum.outputs.released == 'false' && steps.attest.outcome == 'failure'
-      continue-on-error: true
-      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      working-directory: dist
+      env:
+        FILES: ${{ inputs.files }}
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+        files=()
+        # FILES is a list of globs: split and expanded here, unquoted, on purpose
+        for glob in $FILES; do
+          matched=($glob)
+          [ "${#matched[@]}" -gt 0 ] || { echo "dist/ holds nothing matching $glob" >&2; exit 1; }
+          files+=("${matched[@]}")
+        done
+        sha256sum -- "${files[@]}" > SHA256SUMS
+
+    # tip sign comes from //tools/tip at this commit. The repository cache build jobs share holds only downloads, which
+    # Bazel re-hashes against their pinned SHA-256s (.bazelrc), so restoring it gives this job nothing they could change.
+    - if: steps.check.outputs.released == 'false'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        subject-path: dist/*.tar.gz
-    - if: steps.sum.outputs.released == 'false' && steps.attest2.outcome == 'failure'
+        path: ~/.cache/bazel-repo-cache
+        key: bazel-repo-cache-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('MODULE.bazel', 'bazel/toolchains.bzl') }}
+        restore-keys: |
+          bazel-repo-cache-v2-${{ runner.os }}-${{ runner.arch }}-
+    - id: tip
+      if: steps.check.outputs.released == 'false'
       shell: bash
-      run: sleep 60
-    - id: attest3
-      if: steps.sum.outputs.released == 'false' && steps.attest2.outcome == 'failure'
-      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      run: |
+        set -euo pipefail
+        bazelisk build --config=ci //tools/tip
+        echo "path=$GITHUB_WORKSPACE/$(bazelisk cquery --config=ci --output=files //tools/tip 2>/dev/null)" >> "$GITHUB_OUTPUT"
+
+    - if: steps.check.outputs.released == 'false'
+      uses: ./.github/actions/join-tailnet
       with:
-        subject-path: dist/*.tar.gz
-    - if: steps.sum.outputs.released == 'false'
+        tailnet-key: ${{ inputs.tailnet-key }}
+        role: release
+
+    # The job's OIDC token, from the release environment on main, is tip's identity at signing.d5apis.ca, which takes
+    # the commit, run and workflow it attests from the token's claims. attestation.d5.json is the signed manifest of
+    # every file; d5source's tip-updater verifies it offline against signing.d5apis.ca's pinned ML-DSA-65 key.
+    - if: steps.check.outputs.released == 'false'
+      shell: bash
+      working-directory: dist
+      env:
+        TIP: ${{ steps.tip.outputs.path }}
+        TAG: ${{ inputs.tag }}
+        FILES: ${{ inputs.files }}
+        PLATFORMS: ${{ inputs.platforms }}
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+        files=()
+        for glob in $FILES; do
+          files+=($glob)
+        done
+        args=()
+        while IFS= read -r p; do
+          [ -z "$p" ] || args+=(--platform "$p")
+        done <<< "$PLATFORMS"
+        "$TIP" sign --tag "$TAG" --out attestation.d5.json "${args[@]}" -- "${files[@]}"
+
+    # A draft first, so a failed upload never leaves a published release without its attestation; the tag names the
+    # commit this workflow ran from, the one the attestation names.
+    - if: steps.check.outputs.released == 'false'
       shell: bash
       working-directory: dist
       env:
         GH_TOKEN: ${{ inputs.token }}
         TAG: ${{ inputs.tag }}
         NOTES: ${{ inputs.notes }}
-        BUNDLE: ${{ steps.attest.outputs.bundle-path || steps.attest2.outputs.bundle-path || steps.attest3.outputs.bundle-path }}
-      # the tag names the commit this workflow ran from, the one its attestations name
+        FILES: ${{ inputs.files }}
       run: |
-        test -s "$BUNDLE"
-        cp -- "$BUNDLE" attestation.sigstore.json
-        gh release create --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes "$NOTES" -- "$TAG" *.tar.gz SHA256SUMS attestation.sigstore.json
+        set -euo pipefail
+        shopt -s nullglob
+        files=()
+        for glob in $FILES; do
+          files+=($glob)
+        done
+        gh release create --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --notes "$NOTES" -- "$TAG" "${files[@]}" SHA256SUMS attestation.d5.json
+        gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false

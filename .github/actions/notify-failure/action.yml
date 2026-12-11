@@ -17,13 +17,10 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+    - uses: ./.github/actions/join-tailnet
       with:
-        authkey: ${{ inputs.tailnet-key }}
-        version: 1.104.5
-        sha256sum: 720cbbccbfc03d8b55df72afc19e5a72e31b0f65934700aa6fa38074d4ad7bf7
-        hostname: ci-tip-${{ github.run_id }}-${{ github.run_attempt }}
-        args: --login-server=https://control.pandafusion.si
+        tailnet-key: ${{ inputs.tailnet-key }}
+        role: notify
 
     - name: Send failure alert to notify.d5apis.ca
       shell: bash

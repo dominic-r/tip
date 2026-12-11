@@ -69,10 +69,12 @@ jobs:
           path: dist/*.tar.gz
 
   release:
+    # signing.d5apis.ca grants signing.sign to this repository's main-branch jobs in the release environment only:
+    # build jobs run upstream build scripts and never get a token it accepts.
+    environment: release
     permissions:
       contents: write
       id-token: write
-      attestations: write
     needs: [version, build]
     if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.publish) }}
     runs-on: ubuntu-26.04
@@ -91,6 +93,7 @@ jobs:
           tag: ${{ needs.version.outputs.tag }}
           notes: lean4 ${{ needs.version.outputs.sha }}
           token: ${{ github.token }}
+          tailnet-key: ${{ secrets.TAILNET_KEY }}
       - if: env.GHE_TOKEN != ''
         uses: ./.github/actions/mirror-ghe
         with:
