@@ -1,17 +1,13 @@
 #!/usr/bin/env bash
 # Fail when a staged file was not built the way bazel/toolchains.bzl pins it. Run by the _tip_stage wrapper after
-# build.sh for tip_package(pinned_cc = ...) targets, with the environment from @tip_cc//:env.sh.
+# build.sh for tip_package(pinned_cc = True) targets, with the environment from @tip_cc//:env.sh.
 #
-# Linux, pinned_cc = "all": every ELF file and archive member may carry only $TIP_CC_CHECK_COMMENT (and LLD's linker
+# Every ELF file and archive member may carry only $TIP_CC_CHECK_COMMENT (and LLD's linker
 # line) in .comment, and each file must carry it at least once; executables and shared libraries may need no glibc
 # above $TIP_CC_CHECK_GLIBC and no shared library outside glibc's own and the files shipped beside them.
-# Mach-O files and archive members, under either value, must have minos $TIP_CC_CHECK_MINOS.
+# Every Mach-O file and archive member must have minos $TIP_CC_CHECK_MINOS.
 set -euo pipefail
 stage=${1:?usage: check_binaries.sh STAGE_DIR}
-
-# ELF files are checked only once zig builds them (pinned_cc = "all"); Mach-O files under either value.
-elf=0
-[ "${TIP_PINNED_CC:-}" = all ] && elf=1
 
 failed=0
 fail() {
@@ -71,7 +67,8 @@ while IFS= read -r -d '' f; do
   case "$m" in
     7f454c46*)
       found=1
-      [ "$elf" = 0 ] || { check_elf_comments "$f"; check_elf_linking "$f"; }
+      check_elf_comments "$f"
+      check_elf_linking "$f"
       ;;
     cffaedfe* | cefaedfe* | cafebabe*)
       found=1
@@ -81,7 +78,7 @@ while IFS= read -r -d '' f; do
       found=1
       if [ -n "$otool" ] && "$otool" -l "$f" 2>/dev/null | grep -q LC_SEGMENT; then
         check_macho "$f"
-      elif [ "$elf" = 1 ]; then
+      else
         check_elf_comments "$f"
       fi
       ;;

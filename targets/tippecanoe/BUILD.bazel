@@ -2,7 +2,6 @@ load("//bazel:defs.bzl", "tip_package")
 
 tip_package(
     name = "tippecanoe",
-    pinned_cc = "macos",
     platforms = [
         "linux/amd64",
         "linux/arm64",

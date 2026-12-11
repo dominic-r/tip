@@ -89,7 +89,7 @@ _LEPTONICA_VER = "1.87.0"
 _LEPTONICA_URL = "https://github.com/DanBloomberg/leptonica/archive/refs/tags/%s.tar.gz" % _LEPTONICA_VER
 _LEPTONICA_SHA256 = "fa2b40c5caea96d1bb93a97486262aed8731b69ce25a84a6bf5d25323e33f631"
 
-# C/C++ compilers for tip_package(pinned_cc = ...): zig cc on Linux, Apple Clang from a fixed Xcode on macOS.
+# C/C++ compilers for tip_package(pinned_cc = True): zig cc on Linux, Apple Clang from a fixed Xcode on macOS.
 # bazel/check_binaries.sh fails a build whose files carry another compiler, a newer glibc, or another macOS minimum.
 _ZIG_VERSION = "0.17.1"
 _ZIG_ASSETS = {
@@ -203,25 +203,20 @@ export TIP_CC_CHECK_GLIBC='{glibc}'
 export TIP_CC_CHECK_MINOS='{minos}'
 """
 
-# Sourced by the _tip_stage wrapper with TIP_CC_ROOT (this repository) and TIP_PINNED_CC set. Targets at
-# pinned_cc = "macos" keep the runner compiler on Linux.
-_TIP_CC_ENV_LINUX = """if [ "${{TIP_PINNED_CC:-}}" = all ]; then
-  export TIP_ZIG_TARGET='{target}'
-  export ZIG_GLOBAL_CACHE_DIR="$TMPDIR/zig-cache" ZIG_LOCAL_CACHE_DIR="$TMPDIR/zig-cache"
-  export PATH="$TIP_CC_ROOT/bin:$PATH"
-  export CC=cc CXX=c++ AR=ar RANLIB=ranlib
-  export CMAKE_TOOLCHAIN_FILE="$TIP_CC_ROOT/toolchain.cmake"
-fi
+# Sourced by the _tip_stage wrapper with TIP_CC_ROOT set to this repository's directory.
+_TIP_CC_ENV_LINUX = """export TIP_ZIG_TARGET='{target}'
+export ZIG_GLOBAL_CACHE_DIR="$TMPDIR/zig-cache" ZIG_LOCAL_CACHE_DIR="$TMPDIR/zig-cache"
+export PATH="$TIP_CC_ROOT/bin:$PATH"
+export CC=cc CXX=c++ AR=ar RANLIB=ranlib
+export CMAKE_TOOLCHAIN_FILE="$TIP_CC_ROOT/toolchain.cmake"
 """
 
-_TIP_CC_ENV_DARWIN = """if [ "${{TIP_PINNED_CC:-}}" = macos ] || [ "${{TIP_PINNED_CC:-}}" = all ]; then
-  export DEVELOPER_DIR='/Applications/Xcode_{xcode}.app/Contents/Developer'
-  if [ ! -d "$DEVELOPER_DIR" ]; then
-    echo "Xcode {xcode} is not on this runner; set _XCODE in bazel/toolchains.bzl to an installed version" >&2
-    exit 1
-  fi
-  export MACOSX_DEPLOYMENT_TARGET='{minos}'
+_TIP_CC_ENV_DARWIN = """export DEVELOPER_DIR='/Applications/Xcode_{xcode}.app/Contents/Developer'
+if [ ! -d "$DEVELOPER_DIR" ]; then
+  echo "Xcode {xcode} is not on this runner; set _XCODE in bazel/toolchains.bzl to an installed version" >&2
+  exit 1
 fi
+export MACOSX_DEPLOYMENT_TARGET='{minos}'
 """
 
 # Each script finds zig next to itself, so the repository works from any execroot or sandbox path.
@@ -262,7 +257,7 @@ exports_files(["env.sh"])
 
 filegroup(
     name = "files",
-    srcs = glob(["**"], exclude = ["BUILD.bazel", "REPO.bazel", "env.sh"]),
+    srcs = glob(["**"], exclude = ["BUILD.bazel", "REPO.bazel", "env.sh"], allow_empty = True),
 )
 """)
 

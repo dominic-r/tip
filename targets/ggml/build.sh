@@ -12,6 +12,9 @@ args=(
   -DLLAMA_BUILD_TOOLS=OFF
   -DLLAMA_BUILD_COMMON=OFF
   -DLLAMA_CURL=OFF
+  -DCMAKE_CXX_STANDARD=17
+  # zig ships no OpenMP runtime, and libgomp would be one more library every consumer must install
+  -DGGML_OPENMP=OFF
 )
 case "$PLATFORM_ARCH" in
   amd64) args+=(-DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON) ;;

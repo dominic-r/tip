@@ -42,8 +42,7 @@ def _tip_stage_impl(ctx):
     if ctx.file.leptonica_version:
         env["BAZEL_LEPTONICA_VERSION"] = ctx.file.leptonica_version.path
         inputs.append(ctx.file.leptonica_version)
-    if ctx.attr.pinned_cc:
-        env["TIP_PINNED_CC"] = ctx.attr.pinned_cc
+    if ctx.file.cc_env:
         env["CC_ENV"] = ctx.file.cc_env.path
         env["CC_CHECK"] = ctx.file.cc_check.path
         inputs += [ctx.file.cc_env, ctx.file.cc_check] + ctx.files.cc_files
@@ -150,7 +149,6 @@ _tip_stage = rule(
         "ninja_bin": attr.label(allow_single_file = True),
         "leptonica_archive": attr.label(allow_single_file = True),
         "leptonica_version": attr.label(allow_single_file = True),
-        "pinned_cc": attr.string(values = ["", "macos", "all"]),
         "cc_env": attr.label(allow_single_file = True),
         "cc_check": attr.label(allow_single_file = True),
         "cc_files": attr.label_list(allow_files = True),
@@ -172,12 +170,12 @@ def tip_package(
         use_cmake = False,
         use_ninja = False,
         use_leptonica = False,
-        pinned_cc = "",
+        pinned_cc = False,
         requires_network = False):
     """Declares per-platform reproducible .tar.gz targets (`:<os>_<arch>`) and an optional `:smoke` test.
 
-    pinned_cc: "" keeps the runner compiler; "macos" pins Xcode and the deployment target on macOS; "all" also builds
-    with zig cc on Linux. Either value runs bazel/check_binaries.sh on the staged files.
+    pinned_cc: build with the compilers pinned in bazel/toolchains.bzl (zig cc on Linux, a fixed Xcode on macOS) and
+    fail the build when bazel/check_binaries.sh finds a staged file they did not produce.
     """
     version = TIP_VERSION if TIP_VERSION != "dev" else (name + "-dev")
 
@@ -203,11 +201,9 @@ def tip_package(
         extra["leptonica_archive"] = "@leptonica_src//:leptonica.tar.gz"
         extra["leptonica_version"] = "@leptonica_src//:VERSION"
     if pinned_cc:
-        extra["pinned_cc"] = pinned_cc
         extra["cc_env"] = "@tip_cc//:env.sh"
         extra["cc_check"] = "//bazel:check_binaries.sh"
-        if pinned_cc == "all":
-            extra["cc_files"] = ["@tip_cc//:files"]
+        extra["cc_files"] = ["@tip_cc//:files"]
 
     for plat in platforms:
         os_name, arch = plat.split("/")
