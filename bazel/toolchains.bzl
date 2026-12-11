@@ -89,30 +89,6 @@ _LEPTONICA_VER = "1.87.0"
 _LEPTONICA_URL = "https://github.com/DanBloomberg/leptonica/archive/refs/tags/%s.tar.gz" % _LEPTONICA_VER
 _LEPTONICA_SHA256 = "fa2b40c5caea96d1bb93a97486262aed8731b69ce25a84a6bf5d25323e33f631"
 
-# C/C++ compilers for tip_package(pinned_cc = True): zig cc on Linux, Apple Clang from a fixed Xcode on macOS.
-# bazel/check_binaries.sh fails a build whose files carry another compiler, a newer glibc, or another macOS minimum.
-_ZIG_VERSION = "0.17.1"
-_ZIG_ASSETS = {
-    "linux_amd64": (
-        "https://ziglang.org/download/%s/zig-x86_64-linux-%s.tar.xz" % (_ZIG_VERSION, _ZIG_VERSION),
-        "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a",
-        "zig-x86_64-linux-%s" % _ZIG_VERSION,
-    ),
-    "linux_arm64": (
-        "https://ziglang.org/download/%s/zig-aarch64-linux-%s.tar.xz" % (_ZIG_VERSION, _ZIG_VERSION),
-        "a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795",
-        "zig-aarch64-linux-%s" % _ZIG_VERSION,
-    ),
-}
-
-# The first line of `zig cc --version` for _ZIG_VERSION; every object zig emits carries it in .comment.
-_ZIG_CLANG = "clang version 22.1.8"
-
-# Oldest glibc the Linux files may need (Debian 13) and the macOS deployment target.
-_GLIBC = "2.41"
-_MACOS_MIN = "15.0"
-_XCODE = "16.4"
-
 def _host_platform(rctx):
     os_name = rctx.os.name
     arch = rctx.os.arch
@@ -198,81 +174,15 @@ exports_files(["leptonica.tar.gz", "VERSION"])
 
 _leptonica_repo = repository_rule(implementation = _leptonica_impl)
 
-_TIP_CC_CHECKS = """export TIP_CC_CHECK_COMMENT='{comment}'
-export TIP_CC_CHECK_GLIBC='{glibc}'
-export TIP_CC_CHECK_MINOS='{minos}'
-"""
-
-# Sourced by the _tip_stage wrapper with TIP_CC_ROOT set to this repository's directory.
-_TIP_CC_ENV_LINUX = """export TIP_ZIG_TARGET='{target}'
-export ZIG_GLOBAL_CACHE_DIR="$TMPDIR/zig-cache" ZIG_LOCAL_CACHE_DIR="$TMPDIR/zig-cache"
-export PATH="$TIP_CC_ROOT/bin:$PATH"
-export CC=cc CXX=c++ AR=ar RANLIB=ranlib
-export CMAKE_TOOLCHAIN_FILE="$TIP_CC_ROOT/toolchain.cmake"
-"""
-
-_TIP_CC_ENV_DARWIN = """export DEVELOPER_DIR='/Applications/Xcode_{xcode}.app/Contents/Developer'
-if [ ! -d "$DEVELOPER_DIR" ]; then
-  echo "Xcode {xcode} is not on this runner; set _XCODE in bazel/toolchains.bzl to an installed version" >&2
-  exit 1
-fi
-export MACOSX_DEPLOYMENT_TARGET='{minos}'
-"""
-
-# Each script finds zig next to itself, so the repository works from any execroot or sandbox path.
-_TIP_CC_SCRIPT = """#!/bin/sh
-exec "$(dirname "$0")/../zig/zig" {args} "$@"
-"""
-
-_TIP_CC_CMAKE = """set(CMAKE_C_COMPILER "${CMAKE_CURRENT_LIST_DIR}/bin/cc")
-set(CMAKE_CXX_COMPILER "${CMAKE_CURRENT_LIST_DIR}/bin/c++")
-set(CMAKE_AR "${CMAKE_CURRENT_LIST_DIR}/bin/ar")
-set(CMAKE_RANLIB "${CMAKE_CURRENT_LIST_DIR}/bin/ranlib")
-"""
-
-def _tip_cc_impl(rctx):
-    plat = _host_platform(rctx)
-    env = _TIP_CC_CHECKS.format(comment = _ZIG_CLANG, glibc = _GLIBC, minos = _MACOS_MIN)
-    if plat.startswith("darwin_"):
-        env += _TIP_CC_ENV_DARWIN.format(xcode = _XCODE, minos = _MACOS_MIN)
-    else:
-        if plat not in _ZIG_ASSETS:
-            fail("tip_cc has no zig archive for host platform %s" % plat)
-        url, sha256, strip_prefix = _ZIG_ASSETS[plat]
-        rctx.download_and_extract(url = url, sha256 = sha256, stripPrefix = strip_prefix, output = "zig")
-        cpu = {"linux_amd64": "x86_64", "linux_arm64": "aarch64"}[plat]
-        for name, args in [
-            ("cc", 'cc -target "$TIP_ZIG_TARGET"'),
-            ("c++", 'c++ -target "$TIP_ZIG_TARGET"'),
-            ("ar", "ar"),
-            ("ranlib", "ranlib"),
-        ]:
-            rctx.file("bin/" + name, _TIP_CC_SCRIPT.format(args = args), executable = True)
-        rctx.file("toolchain.cmake", _TIP_CC_CMAKE)
-        env += _TIP_CC_ENV_LINUX.format(target = "%s-linux-gnu.%s" % (cpu, _GLIBC))
-    rctx.file("env.sh", env)
-    rctx.file("BUILD.bazel", """package(default_visibility = ["//visibility:public"])
-
-exports_files(["env.sh"])
-
-filegroup(
-    name = "files",
-    srcs = glob(["**"], exclude = ["BUILD.bazel", "REPO.bazel", "env.sh"], allow_empty = True),
-)
-""")
-
-_tip_cc_repo = repository_rule(implementation = _tip_cc_impl)
-
 def _toolchains_impl(mctx):
     _tip_go_repo(name = "tip_go")
     _wasi_sdk_repo(name = "wasi_sdk")
     _cmake_repo(name = "cmake")
     _ninja_repo(name = "ninja")
     _leptonica_repo(name = "leptonica_src")
-    _tip_cc_repo(name = "tip_cc")
     return mctx.extension_metadata(reproducible = True)
 
 toolchains = module_extension(
     implementation = _toolchains_impl,
-    doc = "Hash-pinned toolchains (tip_go, wasi_sdk, cmake, ninja, tip_cc) and static source archives (leptonica_src).",
+    doc = "Hash-pinned toolchains (tip_go, wasi_sdk, cmake, ninja) and static source archives (leptonica_src).",
 )

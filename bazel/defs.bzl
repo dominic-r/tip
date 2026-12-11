@@ -42,10 +42,6 @@ def _tip_stage_impl(ctx):
     if ctx.file.leptonica_version:
         env["BAZEL_LEPTONICA_VERSION"] = ctx.file.leptonica_version.path
         inputs.append(ctx.file.leptonica_version)
-    if ctx.file.cc_env:
-        env["CC_ENV"] = ctx.file.cc_env.path
-        env["CC_CHECK"] = ctx.file.cc_check.path
-        inputs += [ctx.file.cc_env, ctx.file.cc_check] + ctx.files.cc_files
 
     exec_reqs = {}
     if ctx.attr.requires_network:
@@ -96,11 +92,6 @@ export GOCACHE="$WORK/gocache"
 export TMPDIR="$WORK/tmp"
 mkdir -p "$HOME" "$GOPATH" "$GOCACHE" "$TMPDIR" "$WORK/src"
 
-if [ -n "${CC_ENV:-}" ]; then
-  export TIP_CC_ROOT="$ROOT/$(dirname "$CC_ENV")"
-  . "$ROOT/$CC_ENV"
-fi
-
 if [ -n "${SRC_ARCHIVE:-}" ]; then
   export SRC_ARCHIVE="$ROOT/$SRC_ARCHIVE"
   case "$SRC_ARCHIVE" in
@@ -112,9 +103,6 @@ fi
 
 cd "$WORK/src"
 bash "$ROOT/$1"
-if [ -n "${CC_CHECK:-}" ]; then
-  bash "$ROOT/$CC_CHECK" "$STAGE_DIR"
-fi
 """
 
     ctx.actions.run_shell(
@@ -149,9 +137,6 @@ _tip_stage = rule(
         "ninja_bin": attr.label(allow_single_file = True),
         "leptonica_archive": attr.label(allow_single_file = True),
         "leptonica_version": attr.label(allow_single_file = True),
-        "cc_env": attr.label(allow_single_file = True),
-        "cc_check": attr.label(allow_single_file = True),
-        "cc_files": attr.label_list(allow_files = True),
         "requires_network": attr.bool(default = False),
     },
 )
@@ -170,13 +155,8 @@ def tip_package(
         use_cmake = False,
         use_ninja = False,
         use_leptonica = False,
-        pinned_cc = False,
         requires_network = False):
-    """Declares per-platform reproducible .tar.gz targets (`:<os>_<arch>`) and an optional `:smoke` test.
-
-    pinned_cc: build with the compilers pinned in bazel/toolchains.bzl (zig cc on Linux, a fixed Xcode on macOS) and
-    fail the build when bazel/check_binaries.sh finds a staged file they did not produce.
-    """
+    """Declares per-platform reproducible .tar.gz targets (`:<os>_<arch>`) and an optional `:smoke` test."""
     version = TIP_VERSION if TIP_VERSION != "dev" else (name + "-dev")
 
     tools = []
@@ -200,10 +180,6 @@ def tip_package(
     if use_leptonica:
         extra["leptonica_archive"] = "@leptonica_src//:leptonica.tar.gz"
         extra["leptonica_version"] = "@leptonica_src//:VERSION"
-    if pinned_cc:
-        extra["cc_env"] = "@tip_cc//:env.sh"
-        extra["cc_check"] = "//bazel:check_binaries.sh"
-        extra["cc_files"] = ["@tip_cc//:files"]
 
     for plat in platforms:
         os_name, arch = plat.split("/")
