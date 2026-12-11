@@ -7,11 +7,14 @@ build --noremote_accept_cached
 build --noremote_upload_local_results
 build --disk_cache=
 
-# Keep host PATH available for standard POSIX/system tools (bash, python3, node) that tip_package builds still use.
-build --action_env=PATH
-build --action_env=NIX_LD_LIBRARY_PATH
-build --action_env=NIX_LD
-test --test_env=PATH
+# Actions get no host variable but PATH=/bin:/usr/bin:/usr/local/bin, from which rules_foreign_cc's scripts run bash,
+# coreutils, find and sed, and protoc's CMake and mathlib's lake run git (README, accepted exceptions). Compilers, SDKs
+# and packagers come from MODULE.bazel.
+build --incompatible_strict_action_env
+
+# py_binary tools, such as rules_pkg's build_tar, start through a shell script that runs rules_python's own Python
+# interpreter; the default bootstrap is a Python script that needs python3 on PATH.
+common --@rules_python//python/config_settings:bootstrap_impl=script
 
 # C/C++ comes only from the zig toolchains in MODULE.bazel: never auto-detect the runner's compiler, and build
 # exec-config tools for an execution platform the zig toolchains match.
