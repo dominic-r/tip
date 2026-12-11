@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '45 10 * * *'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: release the build; false builds and smoke-tests only
+        type: boolean
+        default: true
 
 # write only in the release job, the one job that runs nothing from upstream
 permissions:
@@ -53,7 +58,7 @@ jobs:
       id-token: write
       attestations: write
     needs: [version, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.publish) }}
     runs-on: ubuntu-26.04
     env:
       GHE_TOKEN: ${{ secrets.GHE_TOKEN }}

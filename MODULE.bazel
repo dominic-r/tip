@@ -19,6 +19,14 @@ bazel_dep(name = "rules_shell", version = "0.10.0")
 bazel_dep(name = "sqlite3", version = "3.54.1")
 bazel_dep(name = "zlib", version = "1.4")
 
+# cmake() fails for a target os it has no CMAKE_SYSTEM_NAME for, such as WASI; bazel/rules_foreign_cc-wasi.patch adds
+# WASI (upstreamable).
+single_version_override(
+    module_name = "rules_foreign_cc",
+    patch_strip = 1,
+    patches = ["//bazel:rules_foreign_cc-wasi.patch"],
+)
+
 # C/C++ for every platforms/ target with //platforms:zig: zig 0.15.2, glibc 2.41 on Linux. The _xcode platforms get
 # apple_support's toolchain, registered by that module, instead.
 zig = use_extension("@hermetic_cc_toolchain//toolchain:ext.bzl", "toolchains")
@@ -58,6 +66,9 @@ use_repo(
     "tip_go",
     "wasi_sdk",
 )
+
+# C/C++ for //platforms:wasi_wasm32.
+register_toolchains("@wasi_sdk//:cc_toolchain")
 
 # Upstream source trees (pinned defaults in targets/sources.json for local builds;
 # overridden in CI via --repo_env=TIP_SRC_DIR=/abs/path/to/src and --repo_env=TIP_VERSION=...).

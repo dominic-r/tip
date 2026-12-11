@@ -31,7 +31,8 @@
   },
   "quickjs": {
     "repo": "quickjs-ng/quickjs",
-    "sha": "d7215b0ad3fc2c562e8317fd9bca058fd4863804"
+    "sha": "d7215b0ad3fc2c562e8317fd9bca058fd4863804",
+    "tree": true
   },
   "restic": {
     "repo": "restic/restic",

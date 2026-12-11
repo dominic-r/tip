@@ -100,7 +100,7 @@ func check(dir string, r rules) ([]string, error) {
 		found = found || ok
 	}
 	if !found {
-		c.fail(dir, "no ELF, Mach-O or ar file to check")
+		c.fail(dir, "no ELF, Mach-O, ar or WebAssembly file to check")
 	}
 	return c.problems, nil
 }
@@ -124,7 +124,7 @@ func walk(dir string, fn func(path string, d fs.DirEntry)) error {
 	})
 }
 
-// checkFile checks one file and reports whether it was an ELF, Mach-O or ar file.
+// checkFile checks one file and reports whether it was an ELF, Mach-O, ar or WebAssembly file.
 func (c *checker) checkFile(path, name string) (bool, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -157,6 +157,9 @@ func (c *checker) checkFile(path, name string) (bool, error) {
 		return true, nil
 	case "ar":
 		return true, c.checkArchive(name, f, fi.Size())
+	case "wasm":
+		// No rule applies to WebAssembly: it has no .comment section, glibc or minos.
+		return true, nil
 	}
 	return false, nil
 }
@@ -175,6 +178,8 @@ func magic(r io.ReaderAt) string {
 		return "macho"
 	case string(b) == "!<arch>\n":
 		return "ar"
+	case bytes.HasPrefix(b, []byte("\x00asm")):
+		return "wasm"
 	}
 	return ""
 }

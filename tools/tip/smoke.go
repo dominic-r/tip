@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -22,6 +23,9 @@ type smokeCheck struct {
 	Stdout     *string  `json:"stdout,omitempty"`      // trimmed stdout must equal this
 	StdoutFile string   `json:"stdout_file,omitempty"` // trimmed stdout must equal this file's trimmed contents
 	Contains   string   `json:"contains,omitempty"`    // stdout and stderr together must contain this
+	Wasm       string   `json:"wasm,omitempty"`        // this WebAssembly module must have the exports and imports below
+	Exports    []string `json:"exports,omitempty"`     // names the module must export
+	Imports    []string `json:"imports,omitempty"`     // the only modules the module may import from
 }
 
 func runSmoke(args []string) int {
@@ -96,13 +100,22 @@ func (c smokeCheck) validate() error {
 			expects++
 		}
 	}
+	wasm := len(c.Exports) > 0 || len(c.Imports) > 0
 	switch {
+	case c.Wasm != "" && (c.File != "" || len(c.Run) > 0 || expects > 0):
+		return errors.New(`"wasm" takes only "exports" and "imports"`)
+	case c.Wasm != "" && !wasm:
+		return errors.New(`"wasm" takes "exports", "imports" or both`)
+	case c.Wasm != "":
+		return nil
+	case wasm:
+		return errors.New(`"exports" and "imports" need "wasm"`)
 	case c.File != "" && (len(c.Run) > 0 || expects > 0):
 		return errors.New(`"file" takes no "run", "stdout", "stdout_file" or "contains"`)
 	case c.File != "":
 		return nil
 	case len(c.Run) == 0:
-		return errors.New(`set "file" or "run"`)
+		return errors.New(`set "file", "run" or "wasm"`)
 	case expects != 1:
 		return errors.New(`"run" takes exactly one of "stdout", "stdout_file" or "contains"`)
 	}
@@ -113,6 +126,9 @@ func (c smokeCheck) run(tree string) error {
 	if c.File != "" {
 		_, err := os.Stat(filepath.Join(tree, c.File))
 		return err
+	}
+	if c.Wasm != "" {
+		return c.checkWasm(tree)
 	}
 	cmd := exec.Command(filepath.Join(tree, c.Run[0]), c.Run[1:]...)
 	cmd.Dir = tree
@@ -142,6 +158,34 @@ func (c smokeCheck) run(tree string) error {
 		}
 	case !strings.Contains(both, c.Contains):
 		return fmt.Errorf("output does not contain %q; output:\n%s", c.Contains, both)
+	}
+	return nil
+}
+
+func (c smokeCheck) checkWasm(tree string) error {
+	module, err := os.ReadFile(filepath.Join(tree, c.Wasm))
+	if err != nil {
+		return err
+	}
+	exports, imports, err := wasmInterface(module)
+	if err != nil {
+		return err
+	}
+	var problems []string
+	for _, name := range c.Exports {
+		if !slices.Contains(exports, name) {
+			problems = append(problems, "no export "+name)
+		}
+	}
+	if len(c.Imports) > 0 {
+		for _, m := range imports {
+			if !slices.Contains(c.Imports, m) && !slices.Contains(problems, "imports from "+m) {
+				problems = append(problems, "imports from "+m)
+			}
+		}
+	}
+	if len(problems) > 0 {
+		return errors.New(strings.Join(problems, "; "))
 	}
 	return nil
 }

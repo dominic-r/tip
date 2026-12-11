@@ -6,6 +6,7 @@ _SRCS = [
     "resolve.go",
     "sha3.go",
     "smoke.go",
+    "wasm.go",
 ]
 
 go_binary(
@@ -22,6 +23,7 @@ go_test(
         "resolve_test.go",
         "sha3_test.go",
         "smoke_test.go",
+        "wasm_test.go",
     ],
     data = glob(["testdata/**"]),
 )

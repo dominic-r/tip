@@ -6,6 +6,7 @@ exports_files([
     "defs.bzl",
     "toolchains.bzl",
     "upstream.bzl",
+    "wasi_sdk.bzl",
 ])
 
 config_setting(

@@ -21,6 +21,11 @@ func TestCheck(t *testing.T) {
 	if err := os.Symlink(target, filepath.Join(linked, "lib")); err != nil {
 		t.Fatal(err)
 	}
+	// A WebAssembly module, the one file of a wasm-only archive, counts as checked.
+	wasm := t.TempDir()
+	if err := os.WriteFile(filepath.Join(wasm, "x.wasm"), wasmModule(nil, nil), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name string
 		dir  string
@@ -44,8 +49,9 @@ func TestCheck(t *testing.T) {
 		{"symlinked directory", linked, linux, []string{
 			"lib/gettid: needs GLIBC_2.42, newer than 2.41",
 		}},
+		{"wasm module", wasm, linux, nil},
 		{"empty directory", empty, linux, []string{
-			empty + ": no ELF, Mach-O or ar file to check",
+			empty + ": no ELF, Mach-O, ar or WebAssembly file to check",
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -92,6 +92,8 @@ func TestSmoke(t *testing.T) {
 		{name: "x-1.0.linux-amd64/VERSION", body: "1.0\n", mode: 0o644},
 		{name: "x-1.0.linux-amd64/lib/libx.a", body: "!<arch>\n", mode: 0o644},
 		{name: "x-1.0.linux-amd64/bin/tool", link: self},
+		{name: "x-1.0.linux-amd64/x.wasm", body: string(wasmModule([][2]string{{"wasi_snapshot_preview1", "fd_write"}},
+			[]string{"malloc"})), mode: 0o644},
 	})
 
 	for _, tc := range []struct {
@@ -103,8 +105,11 @@ func TestSmoke(t *testing.T) {
 			{"run": ["bin/tool", "echo", " 1.0 "], "stdout": "1.0"},
 			{"run": ["bin/tool", "cat", "VERSION"], "stdout_file": "VERSION"},
 			{"run": ["bin/tool", "stderr", "tool v1.0 (built)"], "contains": "tool v1.0"},
-			{"run": ["bin/tool", "echo", "tool v1.0 (built)"], "contains": "tool v1.0"}
+			{"run": ["bin/tool", "echo", "tool v1.0 (built)"], "contains": "tool v1.0"},
+			{"wasm": "x.wasm", "exports": ["malloc"], "imports": ["wasi_snapshot_preview1", "env"]}
 		]`, nil},
+		{"wasm interface", `[{"wasm": "x.wasm", "exports": ["malloc", "free"], "imports": ["wasi_snapshot_preview1"]}]`,
+			[]string{"no export free; imports from env"}},
 		{"missing file", `[{"file": "lib/liby.a"}]`, []string{"liby.a: no such file or directory"}},
 		{"other stdout", `[{"run": ["bin/tool", "echo", "2.0"], "stdout_file": "VERSION"}]`,
 			[]string{`stdout "2.0", want "1.0" from VERSION`}},
@@ -137,6 +142,9 @@ func TestSmokeSpecErrors(t *testing.T) {
 		{`[{"run": ["VERSION"]}]`, `exactly one of`},
 		{`[{"run": ["VERSION"], "stdout": "1", "contains": "1"}]`, `exactly one of`},
 		{`[{"files": "VERSION"}]`, `unknown field "files"`},
+		{`[{"wasm": "x.wasm"}]`, `"wasm" takes "exports", "imports" or both`},
+		{`[{"wasm": "x.wasm", "exports": ["f"], "stdout": ""}]`, `"wasm" takes only`},
+		{`[{"exports": ["f"]}]`, `need "wasm"`},
 	} {
 		_, err := smoke(archive, writeSpec(t, tc.spec))
 		if err == nil || !strings.Contains(err.Error(), tc.want) {

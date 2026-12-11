@@ -16,6 +16,11 @@ constraint_value(
     constraint_setting = ":cc",
 )
 
+constraint_value(
+    name = "wasi_sdk",
+    constraint_setting = ":cc",
+)
+
 platform(
     name = "linux_amd64",
     constraint_values = [
@@ -86,4 +91,15 @@ platform(
     name = "darwin_exec",
     constraint_values = [":zig"],
     parents = ["@platforms//host"],
+)
+
+# WebAssembly for WASI preview 1, built with wasi-sdk (@wasi_sdk's toolchain): zig's libc++ for WASI has no threads
+# or file streams, which tesseract needs.
+platform(
+    name = "wasi_wasm32",
+    constraint_values = [
+        "@platforms//os:wasi",
+        "@platforms//cpu:wasm32",
+        ":wasi_sdk",
+    ],
 )

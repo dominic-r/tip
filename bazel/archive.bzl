@@ -11,6 +11,7 @@ load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@tip_env//:env.bzl", "TIP_VERSION")
 
 _PLATFORMS = ["linux_amd64", "linux_arm64", "darwin_amd64", "darwin_arm64"]
+_WASM = "wasi_wasm32"
 _CHECK_FLAGS = ["comment", "glibc", "minos"]
 
 # Release files are optimized whatever the command line's --compilation_mode.
@@ -80,7 +81,7 @@ _tip_archive = rule(
     },
 )
 
-def tip_archive(name, srcs, check, package_dir = None, platforms = {}):
+def tip_archive(name, srcs, check, package_dir = None, platforms = {}, wasm = False):
     """Declares `:<os>_<arch>` for each platform in //platforms: `srcs` built for it, packed by pkg_tar, and checked.
 
     Building `:<os>_<arch>` writes `<os>_<arch>.tar.gz` in the package's bazel-bin directory.
@@ -92,6 +93,7 @@ def tip_archive(name, srcs, check, package_dir = None, platforms = {}):
       package_dir: the directory the files sit under in the tarball; `<version>.<os>-<arch>` by default.
       platforms: the platform to build an output with instead of //platforms:<os>_<arch>, such as
         {"darwin_arm64": "//platforms:darwin_arm64_xcode"}.
+      wasm: declare only `:wasi_wasm32`, built for //platforms:wasi_wasm32, instead of the four native outputs.
     """
     unknown = [k for k in check if k not in _CHECK_FLAGS]
     if unknown:
@@ -99,9 +101,11 @@ def tip_archive(name, srcs, check, package_dir = None, platforms = {}):
     unknown = [k for k in platforms if k not in _PLATFORMS]
     if unknown:
         fail("tip_archive: unknown platforms %s; use %s" % (unknown, _PLATFORMS))
+    if wasm and platforms:
+        fail("tip_archive: wasm = True builds only //platforms:wasi_wasm32; drop platforms")
     version = TIP_VERSION if TIP_VERSION != "dev" else (name + "-dev")
 
-    for plat in _PLATFORMS:
+    for plat in [_WASM] if wasm else _PLATFORMS:
         os_name, arch = plat.split("_")
         tar = "%s_%s_tar" % (name, plat)
         platform = platforms.get(plat, "//platforms:" + plat)
@@ -124,13 +128,14 @@ def tip_archive(name, srcs, check, package_dir = None, platforms = {}):
             **check
         )
 
-def tip_smoke(name, checks):
+def tip_smoke(name, checks, archive = None):
     """Declares a test that runs `tip smoke` on the host's archive from tip_archive in this package.
 
     Args:
       name: the test's name; `.github/actions/bazel-build` runs `:smoke`.
       checks: the `tip smoke` checks, a list such as [{"file": "lib/libx.a"}, {"run": ["bin/x", "--version"],
         "contains": "x "}], or a dict from //bazel config_setting labels to such lists when they differ by host.
+      archive: the archive to test on every host instead of the host's, such as ":wasi_wasm32".
     """
     spec = name + "_checks"
     if type(checks) == "dict":
@@ -142,7 +147,7 @@ def tip_smoke(name, checks):
         out = spec + ".json",
         content = content,
     )
-    host = {"//bazel:" + p: ":" + p for p in _PLATFORMS}
+    host = {"//conditions:default": archive} if archive else {"//bazel:" + p: ":" + p for p in _PLATFORMS}
     native_test(
         name = name,
         src = "//tools/tip",
